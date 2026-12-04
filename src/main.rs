@@ -279,9 +279,48 @@ struct Inputs {
     geo: Vec<geocode::Geo>,
     land: Option<land::Land>,
     history: Option<site::view::lifelines::History>,
+    photos: BTreeMap<String, site::view::lifelines::PhotoInfo>,
     finds: Option<String>,
     searches: Option<String>,
     pages: Vec<(String, String, String)>,
+}
+
+/// Each portrait's size, with its note from `data/portraits.json` (optional): what it shows and
+/// where the person's head and shoulders are.
+fn read_photos(
+    scans: &site::scans::Scans,
+    repo: &Path,
+) -> anyhow::Result<BTreeMap<String, site::view::lifelines::PhotoInfo>> {
+    let path = repo.join("data/portraits.json");
+    let mut notes: BTreeMap<String, site::view::lifelines::PortraitNote> = read_optional(&path)?
+        .map(|t| serde_json::from_str(&t))
+        .transpose()
+        .with_context(|| format!("reading {}", path.display()))?
+        .unwrap_or_default();
+    let mut out = BTreeMap::new();
+    for scan in scans.portraits() {
+        let file = repo.join(&scan.path);
+        let (width, height) = image::image_dimensions(&file)
+            .with_context(|| format!("reading the size of {}", file.display()))?;
+        if out.contains_key(&scan.path) {
+            continue;
+        }
+        out.insert(
+            scan.path.clone(),
+            site::view::lifelines::PhotoInfo {
+                width,
+                height,
+                note: notes.remove(&scan.path),
+            },
+        );
+    }
+    if let Some(unknown) = notes.keys().next() {
+        anyhow::bail!(
+            "{}: {unknown} is not anyone's portrait in the tree",
+            path.display()
+        );
+    }
+    Ok(out)
 }
 
 fn read_inputs(
@@ -331,8 +370,10 @@ fn read_inputs(
         .map(|t| serde_json::from_str(&t))
         .transpose()
         .with_context(|| format!("reading {}", history_path.display()))?;
+    let photos = read_photos(&scans, repo)?;
     Ok(Inputs {
         history,
+        photos,
         finds: read_optional(&repo.join("research/finds.md"))?,
         searches: read_optional(&repo.join("research/searches.md"))?,
         open: read_open(research)?,
@@ -372,6 +413,7 @@ impl Inputs {
             geo: &self.geo,
             land: self.land.as_ref(),
             history: self.history.as_ref(),
+            photos: &self.photos,
         }
     }
 

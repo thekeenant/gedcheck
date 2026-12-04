@@ -1,73 +1,182 @@
 ---
-// The ancestor lifelines chart: every ancestor as a bar on one time axis, the newest generation
-// at the top, with the eras and voyages around them. Drawn here at build time; the posters are
-// the same drawing at print sizes (lifelines-poster-*.svg).
+// The ancestor lifelines chart, full screen: every ancestor as a bar on one time axis, the newest
+// generation at the top. The drawing is made here at build time; the script (lifelines.ts) pans
+// and zooms it and writes the names, faces and ships over it at a readable size, with the year
+// axis, a timeline of the world's eras and the list of what was happening pinned beside it.
+// The posters are the same drawing at print sizes (lifelines-poster-*.svg).
 import Layout from "../layouts/Layout.astro";
 import { data } from "../lib/data.ts";
 import { posterFile, posterStyle, posters } from "../lib/lifelines/poster.ts";
 import { layout } from "../lib/lifelines/layout.ts";
-import { draw, legendOf, WEB_STYLE } from "../lib/lifelines/svg.ts";
+import { draw, WEB_STYLE } from "../lib/lifelines/svg.ts";
 import { CHART_CSS } from "../lib/lifelines/theme.ts";
 
 const lifelines = data.lifelines;
-// A small tree gets wider columns and fewer units a year, so it fills the frame.
+// A small tree gets wider columns and fewer units a year, so it fills the screen.
 const shape = layout(lifelines);
 const column = Math.min(48, Math.max(WEB_STYLE.column, 1100 / Math.max(1, shape.columns)));
 const span = Math.max(1, shape.top - shape.bottom);
 const year = Math.min(WEB_STYLE.year, Math.max(2.5, ((shape.columns * column + WEB_STYLE.gutter * 2) * 0.75) / span));
-const style = { ...WEB_STYLE, column, year };
-const drawn = draw(
-  lifelines,
-  style,
-  `class="ll" data-lod="1" data-name="${WEB_STYLE.name}" data-detail="${WEB_STYLE.detail}" data-label="${WEB_STYLE.label}" role="img" aria-labelledby="ll-title" preserveAspectRatio="xMidYMin meet"`,
-);
+// The page needs little margin: the eras are listed beside the chart, not in it.
+const style = { ...WEB_STYLE, column, year, gutter: column * 2 };
+const drawn = draw(lifelines, style, `class="ll" data-lod="1" role="img" aria-labelledby="ll-title" preserveAspectRatio="xMinYMin meet"`);
+const web = JSON.stringify(drawn.web).replaceAll("<", "\\u003c");
 const files = posters(lifelines).map((p) => {
-  const style = posterStyle(lifelines, p, "");
+  const s = posterStyle(lifelines, p, "");
   const level = { overview: "Overview", people: "People", full: "Full" }[p.level];
-  return { file: posterFile(p), label: `${level}, ${p.widthCm} cm wide, ${style.generations ?? ""} generations` };
+  return { file: posterFile(p), label: `${level}, ${p.widthCm} cm wide, ${s.generations ?? ""} generations` };
 });
 const count = drawn.layout.people.length;
-const legend = legendOf(lifelines, drawn.layout);
+const countries = drawn.web?.countries ?? [];
 ---
-<Layout path="lifelines.html" title="Lifelines" description="Every ancestor as a line through time, from the newest generation at the top to the oldest, with the eras they lived through.">
-<h1 id="ll-title">Lifelines</h1>
-<p class="hatnote">{count} lives on one time line. Each bar runs from a birth to a death; the newest generation is at the top and each parent joins a child's bar in the year the child was born. Colours show the country, and a dotted loop marks a voyage to a new one.</p>
-<div class="ll-controls" role="group" aria-label="Detail">
-  <span>Detail:</span>
-  <button type="button" data-level="1">Overview</button>
-  <button type="button" data-level="2">People</button>
-  <button type="button" data-level="3">Full</button>
-  <button type="button" data-fit>Fit</button>
-  <span class="ll-hint">Scroll or pinch to zoom; more detail appears as you zoom in.</span>
+<Layout path="lifelines.html" title="Lifelines" description="Every ancestor as a line through time, from the newest generation at the top to the oldest, with what was happening in the world around them." app>
+<div class="ll-app">
+<div class="ll-top">
+  <button type="button" class="ll-btn" data-menu aria-label="Site menu">☰</button>
+  <h1 id="ll-title">Lifelines <span>{count} lives</span></h1>
+  <div class="ll-levels" role="group" aria-label="Detail">
+    <button type="button" class="ll-btn" data-level="1">Overview</button>
+    <button type="button" class="ll-btn" data-level="2">People</button>
+    <button type="button" class="ll-btn" data-level="3">Full</button>
+  </div>
 </div>
-<ul class="ll-legend ll" aria-label="Key">
-{legend.map((l) => <li><svg width="22" height="8" aria-hidden="true"><rect class={`bar c${l.slot}`} width="22" height="8" rx="3" /></svg>{l.label}</li>)}
-<li><svg width="22" height="8" aria-hidden="true"><path class="link proven" d="M0 4h22" /></svg>Proven link</li>
-<li><svg width="22" height="8" aria-hidden="true"><path class="link traditional" d="M0 4h22" /></svg>Traditional</li>
-<li><svg width="22" height="8" aria-hidden="true"><path class="link open" d="M0 4h22" /></svg>Open</li>
-<li><svg width="22" height="8" aria-hidden="true"><path class="link again" d="M0 4h22" /></svg>Same ancestor again</li>
-<li><svg width="22" height="10" aria-hidden="true"><path class="voyage" d="M2 9 C-6 9 -6 1 2 1" transform="translate(10 0)" /></svg>Voyage</li>
-<li>Faded ends: year estimated</li>
-</ul>
-<div class="ll-frame">
-<Fragment set:html={drawn.svg} />
+<div class="ll-stage">
+  <div class="ll-frame">
+    <Fragment set:html={drawn.svg} />
+    <div class="ll-over"></div>
+  </div>
+  <div class="ll-axis" aria-hidden="true"></div>
+  <div class="ll-mini" role="group" aria-label="The world's eras from the earliest ancestor to today; tap to go to those years"></div>
+  <aside class="ll-rail" aria-label="What was happening in the years in view">
+    <button type="button" class="ll-rail-toggle" aria-expanded="true">What was happening</button>
+    <ol></ol>
+  </aside>
+  <div class="ll-tools">
+    <button type="button" class="ll-btn" data-home title="Back to the nearest generations">Start</button>
+    <button type="button" class="ll-btn" data-fit title="Show the whole chart">Fit</button>
+    <button type="button" class="ll-btn" data-key>How to read this</button>
+    <button type="button" class="ll-btn ll-icon" data-full title="Full screen" aria-label="Full screen"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  </div>
+  <div class="ll-card" role="dialog" aria-live="polite" hidden></div>
 </div>
-<h2>Posters</h2>
-<p>The chart at print sizes, as SVG. Open one in a browser and print to PDF at its own size, or send it to a print shop as it is.</p>
-<ul>
-{files.map((f) => <li><a href={f.file}>{f.label}</a></li>)}
-</ul>
+<dialog class="ll-key" aria-labelledby="ll-key-title">
+  <h2 id="ll-key-title">How to read this</h2>
+  <p>Each upright bar is one ancestor's life, from birth at the bottom to death at the top. The newest generation is at the top of the chart and the oldest at the bottom; years run down the left edge.</p>
+  <p>A line joins each parent to their child's bar in the year the child was born.</p>
+  <ul class="ll-key-list">
+    <li><svg width="30" height="10" aria-hidden="true" class="ll"><path class="link proven" d="M0 5h30" /></svg>A solid line: a record names this parent.</li>
+    <li><svg width="30" height="10" aria-hidden="true" class="ll"><path class="link supported" d="M0 5h30" /></svg>Long dashes: several records agree, though none names the parent outright.</li>
+    <li><svg width="30" height="10" aria-hidden="true" class="ll"><path class="link traditional" d="M0 5h30" /></svg>Short dashes: from family tradition or a published genealogy.</li>
+    <li><svg width="30" height="10" aria-hidden="true" class="ll"><path class="link open" d="M0 5h30" /></svg>Dots: not yet settled.</li>
+  </ul>
+  <p>A bar's colour is the country the person lived in:</p>
+  <ul class="ll-key-list">
+    {countries.map((c) => <li><svg width="30" height="10" aria-hidden="true" class="ll"><rect class={`bar c${c.slot}`} width="30" height="10" rx="4" /></svg>{c.label}</li>)}
+    <li><svg width="30" height="14" aria-hidden="true" class="ll"><g class="voyage-mark"><path d="M7 7h16l-3 4H10Z M15 2v5 M15 2.5l5 4h-5" /></g></svg>A ship on a bar is a voyage; the colour changes there to the new country.</li>
+  </ul>
+  <p>A bar that fades out has an estimated year at that end. A faint tint behind some bars is an era from the list on the left, over the ancestors it reached; tap an era in the list to show it.</p>
+  <p>Zoom in to see more names, faces and places. Tap anything for what it is. The address keeps the view, so a link opens where you are.</p>
+  <h3>Posters</h3>
+  <p>The chart at print sizes, as SVG files to print at their own size.</p>
+  <ul>{files.map((f) => <li><a href={f.file}>{f.label}</a></li>)}</ul>
+  <form method="dialog"><button class="ll-btn" data-close>Close</button></form>
+</dialog>
+</div>
+<script type="application/json" id="ll-data" set:html={web}></script>
 <style is:inline set:html={CHART_CSS + `
-.ll-frame{border:1px solid var(--rule,#a2a9b1);height:82vh;overflow:hidden;background:var(--bg,#fff);touch-action:none}
-.ll-frame svg{width:100%;height:100%;cursor:grab;display:block}
-.ll-frame svg:active{cursor:grabbing}
+body.app{margin:0;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body.app>header{display:none}
+body.app.show-header>header{display:block}
+body.app>footer{display:none}
+body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex}
+.ll-app{flex:1;display:flex;flex-direction:column;min-height:0;--ll-ui-bg:var(--bg,#fff);--ll-ui-text:var(--text,#202122);--ll-ui-rule:var(--rule,#a2a9b1);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-ui-text);background:var(--ll-ui-bg)}
+.ll-top{display:flex;align-items:center;gap:.5rem;padding:max(.35rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) .35rem max(.6rem,env(safe-area-inset-left));border-bottom:1px solid var(--ll-ui-rule)}
+.ll-top h1{font-size:1.05rem;margin:0;flex:1;font-family:inherit;border:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ll-top h1 span{font-weight:400;font-size:.85rem}
+.ll-btn{font:inherit;font-size:.9rem;font-weight:500;min-height:34px;padding:.25em .75em;border:1px solid var(--ll-ui-rule);background:var(--ll-ui-bg);color:var(--ll-ui-text);border-radius:8px;cursor:pointer}
+.ll-icon{display:inline-flex;align-items:center;justify-content:center}
+.ll-btn[aria-pressed="true"]{background:var(--ll-ui-text);color:var(--ll-ui-bg);border-color:var(--ll-ui-text)}
+.ll-levels{display:flex;gap:.25rem}
+.ll-stage{position:relative;flex:1;min-height:0;overflow:hidden}
+.ll-frame{position:absolute;inset:0;touch-action:none;cursor:grab;background:var(--ll-bg)}
+.ll-frame svg.ll{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible}
+.ll-frame:active{cursor:grabbing}
 .ll[data-lod="1"] .lod-2,.ll[data-lod="1"] .lod-3,.ll[data-lod="2"] .lod-3{display:none}
-.ll-controls{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;margin:.6em 0}
-.ll-controls button{font:inherit;padding:.15em .7em;border:1px solid var(--rule,#a2a9b1);background:var(--panel,#f8f9fa);color:inherit;border-radius:3px;cursor:pointer}
-.ll-controls button[aria-pressed="true"]{background:var(--header,#eaecf0);font-weight:600}
-.ll-legend{list-style:none;display:flex;flex-wrap:wrap;gap:.3em 1.1em;padding:0;margin:.4em 0;font-size:.85em}
-.ll-legend li{display:flex;align-items:center;gap:.35em}
-.ll-hint{color:var(--muted,#54595d);font-size:.85em}
+.ll-over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ll-over>*{position:absolute;left:0;top:0;pointer-events:auto}
+.ll-over .ll-leaders{inset:0;width:100%;height:100%;pointer-events:none}
+.ll-leaders path{fill:none;stroke:var(--ll-text);stroke-width:1;opacity:.55}
+.ll-leaders path.head{opacity:.4;stroke-dasharray:2 2}
+.ll-leaders path.ship{stroke:var(--ll-voyage);opacity:.8}
+.ll-name{white-space:nowrap;line-height:17px;color:var(--ll-text);text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg),0 0 1px var(--ll-bg);cursor:pointer}
+.ll-name .n{font-size:13px;font-weight:600}
+.ll-name .y{font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
+.ll-name .d{display:block;font-size:11.5px;font-weight:500;line-height:15px;color:var(--ll-muted);max-width:min(60vw,420px);overflow:hidden;text-overflow:ellipsis}
+.ll-face{padding:0;border:2px solid var(--ll-bg);border-radius:8px;box-shadow:0 0 0 1px var(--ll-rule),0 1px 3px rgba(0,0,0,.25);background:var(--ll-bg);cursor:pointer;overflow:hidden}
+.ll-face-img{position:relative;overflow:hidden;border-radius:6px}
+.ll-face-img img{position:absolute;max-width:none}
+.ll-ship{display:flex;flex-direction:column;align-items:flex-start;padding:0;border:0;background:none;color:var(--ll-text);font:inherit;text-align:left;cursor:pointer}
+.ll-ship img{object-fit:cover;border-radius:5px;box-shadow:0 0 0 1px var(--ll-voyage)}
+.ll-place img{box-shadow:0 0 0 1px var(--ll-rule),0 1px 3px rgba(0,0,0,.2)}
+.ll-ship-title{font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
+.ll-ship-route{font-size:11.5px;font-weight:500;line-height:15px;white-space:nowrap;color:var(--ll-muted);text-shadow:0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
+.ll-axis{position:absolute;left:var(--mini-w);top:0;bottom:0;width:44px;overflow:hidden;pointer-events:none;background:var(--ll-bg);border-right:1px solid var(--ll-rule)}
+.ll-tick{position:absolute;left:0;right:6px;top:0;margin-top:-8px;font-size:12px;font-weight:600;line-height:16px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ll-text)}
+.ll-mini{position:absolute;left:0;top:0;bottom:0;width:var(--mini-w);background:var(--ll-bg);border-right:1px solid var(--ll-rule);touch-action:none;cursor:pointer}
+.ll-stage{--mini-w:92px}
+.ll-mini-seg{position:absolute;border:0;padding:0;border-radius:3px;background:var(--ll-era-strong);cursor:pointer}
+.ll-mini-seg.event{background:var(--ll-voyage)}
+.ll-mini-seg.hl{outline:2px solid var(--ll-text)}
+.ll-mini-label{position:absolute;font-size:11px;font-weight:600;line-height:13px;white-space:nowrap;pointer-events:none;color:var(--ll-text);text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
+.ll-mini-window{position:absolute;border:2px solid var(--ll-muted);border-radius:4px;background:rgba(127,127,127,.14);pointer-events:none}
+.ll-rail{position:absolute;left:calc(var(--mini-w) + 44px);top:0;bottom:0;width:250px;display:flex;flex-direction:column;background:var(--ll-bg);border-right:1px solid var(--ll-rule);z-index:2}
+.ll-rail.closed{width:auto;bottom:auto;border:0;background:none}
+.ll-rail-toggle{font:inherit;font-size:.85rem;font-weight:600;text-align:left;padding:.45rem .6rem;border:0;border-bottom:1px solid var(--ll-rule);background:var(--ll-bg);color:var(--ll-text);cursor:pointer}
+.ll-rail.closed .ll-rail-toggle{border:1px solid var(--ll-rule);border-radius:8px;margin:.4rem}
+.ll-rail-toggle::before{content:"▾ "}
+.ll-rail.closed .ll-rail-toggle::before{content:"▸ "}
+.ll-rail.closed ol{display:none}
+.ll-rail ol{list-style:none;margin:0;padding:.3rem 0;overflow:auto;flex:1}
+.ll-rail li button{display:block;width:100%;text-align:left;font:inherit;color:var(--ll-text);background:none;border:0;border-left:4px solid transparent;padding:.4rem .6rem;cursor:pointer}
+.ll-rail li.on button{border-left-color:var(--ll-voyage);background:var(--ll-era-hl)}
+.ll-rail .yrs{display:block;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.ll-rail .t{display:block;font-size:14px;font-weight:600;line-height:1.25}
+.ll-rail .note{display:block;font-size:12.5px;line-height:1.35;color:var(--ll-muted);margin-top:.1rem}
+.ll-rail li.none{font-size:13px;color:var(--ll-muted);padding:.4rem .6rem}
+.ll-tools{position:absolute;right:max(.5rem,env(safe-area-inset-right));bottom:max(.5rem,env(safe-area-inset-bottom));display:flex;gap:.3rem;z-index:3}
+.ll-tools .ll-btn{box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.ll-card{position:absolute;z-index:4;max-width:min(320px,calc(100% - 16px));background:var(--ll-bg);color:var(--ll-text);border:1px solid var(--ll-rule);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.25);padding:.6rem .8rem .7rem;font-size:14px;line-height:1.4}
+.ll-card h3{margin:0 1.4rem .2rem 0;font-size:16px;font-family:inherit}
+.ll-card p{margin:.2rem 0}
+.ll-card .muted{color:var(--ll-muted);font-size:13px}
+.ll-card-note{font-weight:600}
+.ll-card-close{position:absolute;right:.3rem;top:.2rem;font-size:20px;line-height:1;border:0;background:none;color:var(--ll-text);cursor:pointer;padding:.2rem .4rem}
+.ll-card-img{width:100%;border-radius:6px;margin:.3rem 0 .1rem}
+.ll-card a{color:var(--link,#3366cc)}
+.ll-open{display:block;font-weight:600;margin-top:.3rem}
+.ll-go,.ll-link{display:block;font:inherit;font-size:13px;text-align:left;margin-top:.35rem;padding:.25rem .5rem;border:1px solid var(--ll-rule);border-radius:6px;background:none;color:var(--ll-text);cursor:pointer}
+.ll-key{max-width:min(560px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45}
+.ll-key h2{margin-top:0;font-family:inherit;border:0}
+.ll-key-list{list-style:none;padding:0}
+.ll-key-list li{display:flex;gap:.6rem;align-items:center;margin:.3rem 0}
+.ll-key-list svg{flex:none}
+@media (max-width:699px){
+  .ll-stage{--mini-w:0px}
+  .ll-mini{top:0;left:0;right:0;bottom:auto;width:auto;height:44px;border-right:0;border-bottom:1px solid var(--ll-rule);z-index:2}
+  .ll-axis{left:0;top:44px;width:40px}
+  .ll-tick{font-size:11.5px}
+  .ll-rail{left:0;right:0;top:auto;bottom:0;width:auto;height:118px;border-right:0;border-top:1px solid var(--ll-rule);background:var(--ll-bg)}
+  .ll-rail.closed{height:auto;left:0;right:auto;bottom:max(.4rem,env(safe-area-inset-bottom))}
+  .ll-rail-toggle{padding:.3rem .6rem;border-bottom:0}
+  .ll-rail ol{display:flex;gap:.4rem;overflow-x:auto;overflow-y:hidden;padding:0 .5rem .4rem}
+  .ll-rail li{flex:none;width:220px}
+  .ll-rail li button{border:1px solid var(--ll-rule);border-radius:8px;padding:.3rem .5rem;height:100%}
+  .ll-rail li.on button{border-color:var(--ll-voyage)}
+  .ll-rail .note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .ll-tools{bottom:calc(126px + env(safe-area-inset-bottom))}
+  .ll-top h1 span{display:none}
+  .ll-btn{padding:.2em .55em}
+}
 `} />
 <script is:inline src="assets/lifelines.js"></script>
 </Layout>

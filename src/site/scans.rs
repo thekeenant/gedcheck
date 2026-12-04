@@ -289,6 +289,11 @@ impl Scans {
             .collect()
     }
 
+    /// Every person's portrait.
+    pub fn portraits(&self) -> impl Iterator<Item = &Scan> {
+        self.portraits.values()
+    }
+
     /// Every photo of the person after the infobox portrait, for the Photographs section.
     pub fn photos_of(&self, xref: &str) -> &[Scan] {
         self.photos.get(xref).map_or(&[], Vec::as_slice)

@@ -8,7 +8,8 @@ use super::gazetteer;
 use super::person::link_label;
 use super::sources;
 use super::view::lifelines::{
-    History, LifeEvent, LifePerson, Lifelines, Moment, MomentKind, ParentLink, Picture, Place,
+    Crop, History, LifeEvent, LifePerson, LifePortrait, Lifelines, Moment, MomentKind, ParentLink,
+    PhotoInfo, Picture, PictureKind, Place,
 };
 use crate::dates::year_range;
 use crate::gedcom::Node;
@@ -25,6 +26,7 @@ pub fn data(
     site: &Site<'_>,
     year: i32,
     history: Option<&History>,
+    photos: &BTreeMap<String, PhotoInfo>,
     source_pages: &BTreeSet<String>,
 ) -> Lifelines {
     let ancestors = &site.ahnentafel;
@@ -93,13 +95,7 @@ pub fn data(
             occupation: (!living)
                 .then(|| rec.text("OCCU").trim().to_owned())
                 .filter(|o| !o.is_empty()),
-            portrait: (!living)
-                .then(|| {
-                    site.scans
-                        .portrait_of(xref)
-                        .map(super::scans::Scan::web_path)
-                })
-                .flatten(),
+            portrait: (!living).then(|| portrait(site, xref, photos)).flatten(),
             moments,
         });
     }
@@ -109,6 +105,57 @@ pub fn data(
         people,
         history: history.cloned(),
     }
+}
+
+/// A person's portrait with its crop, unless it shows a thing or a group with no crop to their
+/// face. A picture with no note is taken as a face, cropped from its top.
+fn portrait(
+    site: &Site<'_>,
+    xref: &str,
+    photos: &BTreeMap<String, PhotoInfo>,
+) -> Option<LifePortrait> {
+    let scan = site.scans.portrait_of(xref)?;
+    let info = photos.get(&scan.path)?;
+    let note = info.note.as_ref();
+    let kind = note.map_or(PictureKind::Face, |n| n.kind);
+    let thousandths = |v: f64| {
+        let v = (v.clamp(0.0, 1.0) * 1000.0).round();
+        // In 0..=1000 after the clamp, so it fits.
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=1000"
+        )]
+        let t = v as u16;
+        t
+    };
+    let bare = xref.trim_matches('@');
+    let mine = note.and_then(|n| {
+        n.people
+            .iter()
+            .find(|(id, _)| id.trim_matches('@') == bare)
+            .map(|(_, c)| *c)
+    });
+    let crop = mine
+        .or_else(|| note.and_then(|n| n.crop))
+        .map(|[x, y, w, h]| Crop {
+            x: thousandths(x),
+            y: thousandths(y),
+            w: thousandths(w),
+            h: thousandths(h),
+        });
+    let shown = match kind {
+        PictureKind::Face | PictureKind::Person => true,
+        PictureKind::Group => crop.is_some(),
+        PictureKind::Object => false,
+    };
+    shown.then(|| LifePortrait {
+        file: scan.web_path(),
+        kind,
+        width: info.width,
+        height: info.height,
+        crop,
+    })
 }
 
 /// Every place the ancestors' records name, placed once in the gazetteer.

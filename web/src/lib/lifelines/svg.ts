@@ -13,6 +13,7 @@ import type { Lifelines } from "../../types/generated/Lifelines.ts";
 import type { Moment } from "../../types/generated/Moment.ts";
 import type { Picture } from "../../types/generated/Picture.ts";
 import { layout, type Layout, type Placed } from "./layout.ts";
+import type { Again, WebData, WebEra, WebPerson, WebPlace, WebPortrait, WebVoyage } from "./web.ts";
 
 export type Level = 1 | 2 | 3;
 
@@ -137,14 +138,42 @@ export function legendOf(data: Lifelines, lay: Layout): { slot: number; label: s
 
 export interface Drawn {
   svg: string;
+  /** For the page's script (a poster has none). */
+  web: WebData | null;
   width: number;
   height: number;
   layout: Layout;
 }
 
+/** A crop box in image pixels at 3:4, around the head: the stored crop, else the picture's top. */
+export function portraitBox(p: WebPortrait): { x: number; y: number; w: number; h: number } {
+  const aspect = 3 / 4;
+  let { x, y, w, h } = p.crop === null
+    ? { x: 0, y: 0, w: p.width, h: p.height }
+    : { x: (p.crop.x / 1000) * p.width, y: (p.crop.y / 1000) * p.height, w: (p.crop.w / 1000) * p.width, h: (p.crop.h / 1000) * p.height };
+  // Widen or heighten the box around its centre to 3:4, then keep it inside the picture.
+  const cxm = x + w / 2;
+  const cym = p.crop === null ? y : y + h / 2;
+  if (w / h > aspect) h = w / aspect;
+  else w = h * aspect;
+  if (w > p.width) {
+    w = p.width;
+    h = w / aspect;
+  }
+  if (h > p.height) {
+    h = p.height;
+    w = h * aspect;
+  }
+  x = Math.min(Math.max(cxm - w / 2, 0), p.width - w);
+  y = p.crop === null ? 0 : Math.min(Math.max(cym - h / 2, 0), p.height - h);
+  return { x, y, w, h };
+}
+
 /** The chart. `attrs` goes on the root `<svg>` element. */
 export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
   const lay = layout(data, style.generations);
+  // The page writes text, pictures and the eras itself, at screen size; a poster draws them.
+  const web = style.only === undefined;
   const show = (level: Level): boolean => style.only === undefined || level <= style.only;
   const countries = countryOrder(data);
   const slot = (c: string): number => {
@@ -152,13 +181,13 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
     return i < 0 || i >= SLOTS - 1 ? SLOTS - 1 : i;
   };
   const { column: W, gutter: G } = style;
-  const header = style.label * (style.only === undefined ? 10 : 6) + (style.title === undefined ? 0 : style.label * 4);
+  const header = style.label * (web ? 7 : 6) + (style.title === undefined ? 0 : style.label * 4);
   const chartTop = header;
   const y: ScaleLinear<number, number> = scaleLinear()
     .domain([lay.top, lay.bottom])
     .range([chartTop, chartTop + (lay.top - lay.bottom) * style.year]);
   const width = G * 2 + lay.columns * W;
-  const footer = style.label * (style.only === undefined ? 2 : 7);
+  const footer = style.label * (web ? 6 : 7);
   const height = (y(lay.bottom) ?? 0) + footer;
   const cx = (p: Placed): number => G + (p.column + 0.5) * W;
   const bar = Math.max(2, W * 0.26);
@@ -166,6 +195,7 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
   const push = (level: Level, s: string): void => {
     if (show(level)) out.push(s);
   };
+  const history = data.history;
 
   // Title block.
   if (style.title !== undefined) {
@@ -174,83 +204,121 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
     push(1, `<text class="subtitle lod-1" x="${n(G)}" y="${n(style.label * 4.2)}" font-size="${n(style.label * 0.9)}">${esc(subtitle)}</text>`);
   }
 
-  // The year axis: a rule every 50 years, labelled at both edges.
+  // A rule every 50 years; a poster labels them at both edges, the page pins its own axis.
   const axis: string[] = [];
   for (let yr = Math.ceil(lay.bottom / 50) * 50; yr <= lay.top; yr += 50) {
     const yy = n(y(yr) ?? 0);
     const major = yr % 100 === 0;
-    axis.push(`<line class="grid${major ? " major" : ""}" x1="${n(G * 0.55)}" x2="${n(width - G * 0.55)}" y1="${yy}" y2="${yy}"/>`);
-    const fs = n(style.label * 0.85);
-    axis.push(`<text class="axis keep" style="--fs:${fs}" x="2" y="${yy}" font-size="${fs}" dy="-0.3em">${yr}</text>`);
-    axis.push(`<text class="axis keep" style="--fs:${fs}" x="${n(width - 2)}" y="${yy}" font-size="${fs}" text-anchor="end" dy="-0.3em">${yr}</text>`);
+    axis.push(`<line class="grid${major ? " major" : ""}" x1="${n(web ? 0 : G * 0.55)}" x2="${n(web ? width : width - G * 0.55)}" y1="${yy}" y2="${yy}"/>`);
+    if (!web) {
+      const fs = n(style.label * 0.85);
+      axis.push(`<text class="axis" x="2" y="${yy}" font-size="${fs}" dy="-0.3em">${yr}</text>`);
+      axis.push(`<text class="axis" x="${n(width - 2)}" y="${yy}" font-size="${fs}" text-anchor="end" dy="-0.3em">${yr}</text>`);
+    }
   }
   push(1, `<g class="lod-1">${axis.join("")}</g>`);
 
-  // Era bands, over the columns of the people they reached, titled in the left margin.
-  const history = data.history;
+  // Era bands: a faint tint over the columns of the people each reached. A poster titles them
+  // in the left margin; the page lists the ones in view beside the chart.
   const left: Callout[] = [];
-  const bandLabels: string[] = [];
   const right: Callout[] = [];
-  for (const era of history?.eras ?? []) {
+  const webEras: WebEra[] = [];
+  (history?.eras ?? []).forEach((era, i) => {
     const hit = lay.people.filter((p) => reached(era, p));
-    if (hit.length === 0) continue;
+    if (hit.length === 0) return;
+    const key = `e${i}`;
+    webEras.push({ key, kind: "era", from: era.from, to: era.to, title: era.title, note: era.note, people: hit.map((p) => p.person.id) });
     const x0 = G + Math.min(...hit.map((p) => p.column)) * W;
     const x1 = G + (Math.max(...hit.map((p) => p.column)) + 1) * W;
     const top = y(era.to + 1) ?? 0;
     const bottom = y(era.from) ?? 0;
     const h = Math.max(bottom - top, style.year * 2);
-    push(1, `<rect class="era lod-1" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(h)}"><title>${esc(`${era.title}, ${era.from}–${era.to}. ${era.note}`)}</title></rect>`);
-    // On the page, a title in the band itself, kept readable when the whole chart is in view.
-    if (style.only === undefined) {
-      bandLabels.push(`<text class="band-label keep lod-1" style="--fs:${n(style.label)}" x="${n(x0 + style.label * 0.3)}" y="${n(top + h / 2)}" font-size="${n(style.label)}" dy="0.35em">${esc(era.title)}</text>`);
-    }
-    const imgW = G * 0.8;
-    const imgH = era.image === null ? 0 : imgW * 0.62;
+    push(1, `<rect class="era lod-1" data-era="${key}" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(h)}"><title>${esc(`${era.title}, ${era.from}–${era.to}. ${era.note}`)}</title></rect>`);
+    if (web) return;
+    const textW = G * 0.8;
     const noteLines = era.note === "" || !show(3) ? 0 : 3;
     left.push({
       y: top + h / 2,
-      height: style.label * 2.4 + imgH + noteLines * style.detail * 1.25,
+      height: style.label * 2.4 + noteLines * style.detail * 1.25,
       draw: (yy) => {
-        const parts: string[] = [];
         const x = G * 0.08;
-        parts.push(`<text class="era-title lod-1" x="${n(x)}" y="${n(yy + style.label)}" font-size="${n(style.label)}">${esc(era.title)}</text>`);
-        parts.push(`<text class="era-years lod-1" x="${n(x)}" y="${n(yy + style.label * 2)}" font-size="${n(style.label * 0.75)}">${era.from === era.to ? era.from : `${era.from}–${era.to}`}</text>`);
-        // A leader from the title to the band.
-        parts.push(`<path class="leader lod-1" d="M${n(x + imgW)} ${n(yy + style.label * 0.6)} H${n(x0)} V${n(top + h / 2)}"/>`);
-        if (era.image !== null) parts.push(image(era.image, x, yy + style.label * 2.4, imgW, imgH, "pic lod-1"));
-        if (noteLines > 0 && show(3)) {
-          parts.push(wrap(era.note, x, yy + style.label * 2.4 + imgH + style.detail * 1.3, imgW, style.detail, "era-note lod-3", 3));
-        }
+        const parts = [
+          `<text class="era-title" x="${n(x)}" y="${n(yy + style.label)}" font-size="${n(style.label)}">${esc(era.title)}</text>`,
+          `<text class="era-years" x="${n(x)}" y="${n(yy + style.label * 2)}" font-size="${n(style.label * 0.75)}">${era.from === era.to ? era.from : `${era.from}–${era.to}`}</text>`,
+          `<path class="leader" d="M${n(x + textW)} ${n(yy + style.label * 0.6)} H${n(x0)} V${n(top + h / 2)}"/>`,
+        ];
+        if (noteLines > 0) parts.push(wrap(era.note, x, yy + style.label * 2.4 + style.detail * 1.3, textW, style.detail, "era-note lod-3", 3));
         return parts.join("");
       },
     });
-  }
+  });
 
-  // Links: each parent joins the child's bar where the child is born.
+  // Links: each parent joins the child's bar where the child is born. A parent reached a second
+  // time is not drawn again; the page's card says where they are.
   const curve = linkHorizontal<{ source: [number, number]; target: [number, number] }, [number, number]>();
   for (const l of lay.links) {
+    if (l.again) continue;
     if (l.child.person.living && l.child.person.born === null) continue;
+    const attrsOf = `data-child="${esc(l.child.person.id)}" data-parent="${esc(l.parent.person.id)}" data-label="${l.label}"`;
     if (l.parent.person.living && l.parent.person.born === null) {
       // A living parent has no bar: the link runs from their name above the chart.
       const d = curve({ source: [cx(l.parent), chartTop - style.label * 0.4], target: [cx(l.child), y(l.child.span.to) ?? 0] });
-      if (d !== null) push(1, `<path class="link ${l.label} lod-1" d="${d}"/>`);
+      if (d !== null) push(1, `<path class="link ${l.label} lod-1" ${attrsOf} d="${d}"/>`);
       continue;
     }
     const yb = y(l.child.span.from) ?? 0;
     const parentEnd = y(Math.max(l.parent.span.from, Math.min(l.parent.span.to, l.child.span.from))) ?? 0;
     const d = curve({ source: [cx(l.parent), parentEnd + style.year * 0.5], target: [cx(l.child), yb] });
-    if (d !== null) push(1, `<path class="link ${l.label}${l.again ? " again" : ""} lod-1" d="${d}"/>`);
+    if (d !== null) push(1, `<path class="link ${l.label} lod-1" ${attrsOf} d="${d}"/>`);
   }
 
-  // Bars, with the voyage that changed a person's country drawn as a dotted jump.
+  // Bars, coloured by country; a voyage that changed the country is a ship mark on the bar.
   const markers: string[] = [];
-  const voyagesByKey = new Map<string, { year: number; pic: Picture | undefined; ship: string | undefined; note: string | null; people: Placed[] }>();
+  const people: WebPerson[] = [];
+  const voyagesByKey = new Map<string, { year: number; pic: Picture | undefined; ship: string | undefined; note: string | null; route: string; people: Placed[] }>();
   for (const p of lay.people) {
     const x = cx(p);
     const living = p.person.living;
-    if (living && p.person.born === null) continue;
     const yTo = y(p.span.to) ?? 0;
     const yFrom = y(p.span.from) ?? 0;
+    const details = [
+      p.person.born?.place?.text === undefined ? "" : `b. ${p.person.born.place.text}`,
+      p.person.occupation ?? "",
+      p.person.died?.place?.text === undefined ? "" : `d. ${p.person.died.place.text}`,
+    ].filter((t) => t !== "");
+    const again: Again[] = [];
+    for (const [rel, link] of [["father", p.person.father], ["mother", p.person.mother]] as const) {
+      const l = link === null ? undefined : lay.links.find((k) => k.child === p && k.parent.person.id === link.id);
+      if (l?.again === true) again.push({ rel, id: l.parent.person.id, name: l.parent.person.name });
+    }
+    if (web) {
+      const place = p.person.born?.place ?? p.person.died?.place ?? null;
+      people.push({
+        id: p.person.id,
+        x,
+        // The living with no dates have no bar. The nearest generations are named above the
+        // chart; anyone further back the records leave without a death sits at their
+        // generation's estimated years, by name only.
+        top: living && p.person.born === null ? (p.person.generation <= 2 ? chartTop - style.label * 2.2 : y(Math.min(p.span.to, p.span.from + 60)) ?? yTo) : yTo,
+        bottom: living && p.person.born === null ? (p.person.generation <= 2 ? chartTop - style.label * 0.6 : yFrom) : yFrom,
+        name: p.person.name,
+        years: years(p),
+        detail: details.join(" · "),
+        place: place === null ? "" : place.region === null ? place.country : `${place.region}, ${place.country}`,
+        gen: p.person.generation,
+        page: p.person.page ?? "",
+        estFrom: !p.span.fromKnown,
+        estTo: !p.span.toKnown && !living,
+        living,
+        from: p.span.from,
+        to: p.span.to,
+        portrait: p.person.portrait,
+        father: p.person.father,
+        mother: p.person.mother,
+        again,
+      });
+    }
+    if (living && p.person.born === null) continue;
     const later = p.homes.later;
     const segs: [number, number, string][] = later === undefined
       ? [[yTo, yFrom, p.homes.first]]
@@ -263,47 +331,36 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
       parts.push(`<rect class="bar c${slot(c)}" x="${n(x - bar / 2)}" y="${n(a)}" width="${n(bar)}" height="${n(Math.max(b - a, 1))}" rx="${n(bar / 2)}"/>`);
     }
     // Estimated ends fade out.
-    if (!p.span.toKnown && !living) parts.push(`<rect class="est" x="${n(x - bar / 2 - 0.5)}" y="${n(yTo - 0.5)}" width="${n(bar + 1)}" height="${n(Math.min(style.year * 8, yFrom - yTo) + 0.5)}" fill="url(#fade-down)"/>`);
-    if (!p.span.fromKnown) parts.push(`<rect class="est" x="${n(x - bar / 2 - 0.5)}" y="${n(yFrom - Math.min(style.year * 8, yFrom - yTo))}" width="${n(bar + 1)}" height="${n(Math.min(style.year * 8, yFrom - yTo) + 0.5)}" fill="url(#fade-up)"/>`);
+    const fade = Math.min(style.year * 8, yFrom - yTo);
+    if (!p.span.toKnown && !living) parts.push(`<rect class="est" data-est="to" x="${n(x - bar / 2 - 0.5)}" y="${n(yTo - 0.5)}" width="${n(bar + 1)}" height="${n(fade + 0.5)}" fill="url(#fade-down)"/>`);
+    if (!p.span.fromKnown) parts.push(`<rect class="est" data-est="from" x="${n(x - bar / 2 - 0.5)}" y="${n(yFrom - fade)}" width="${n(bar + 1)}" height="${n(fade + 0.5)}" fill="url(#fade-up)"/>`);
     if (living) parts.push(`<path class="arrow" d="M${n(x - bar)} ${n(yTo + bar)} L${n(x)} ${n(yTo - bar * 0.4)} L${n(x + bar)} ${n(yTo + bar)}"/>`);
     const tip = `${p.person.name}${years(p) === "" ? "" : `, ${years(p)}`}`;
     const href = p.person.page ?? "";
-    push(1, `<a class="person lod-1" data-id="${esc(p.person.id)}"${href === "" ? "" : ` href="${esc(href)}"`}><title>${esc(tip)}</title>${parts.join("")}</a>`);
-    if (later !== undefined) {
-      const yv = y(later.year) ?? 0;
-      const k = style.year * 3;
-      push(1, `<path class="voyage lod-1" d="M${n(x)} ${n(yv + k)} C${n(x - W * 0.9)} ${n(yv + k)} ${n(x - W * 0.9)} ${n(yv - k)} ${n(x)} ${n(yv - k)}"/><circle class="voyage-dot lod-1" cx="${n(x)}" cy="${n(yv)}" r="${n(bar * 0.7)}"/>`);
+    push(1, `<a class="person lod-1" data-id="${esc(p.person.id)}"${href === "" || web ? "" : ` href="${esc(href)}"`}><title>${esc(tip)}</title>${parts.join("")}</a>`);
+
+    // On a poster, the name and years down the bar, then the details at Full.
+    if (!web) {
+      const room = yFrom - yTo - style.year * 2;
+      const tx = x + bar / 2 + style.name * 0.25;
+      const ty = yTo + style.year;
+      const name = fit(`${p.person.name}  ${years(p)}`, room + style.year * 3, style.name);
+      if (name !== "") push(2, `<text class="name lod-2" font-size="${n(style.name)}" transform="translate(${n(tx)} ${n(ty)}) rotate(90)" dy="0.8em">${esc(name)}</text>`);
+      const used = textWidth(name, style.name) + style.name;
+      const detail = fit(details.join(" · "), room - used, style.detail);
+      if (detail !== "") push(3, `<text class="detail lod-3" font-size="${n(style.detail)}" transform="translate(${n(tx)} ${n(ty + used)}) rotate(90)" dy="1.1em">${esc(detail)}</text>`);
     }
 
-    // Name and years down the right of the bar, then the details at level 3.
-    const portraitH = p.person.portrait === null || !show(2) ? 0 : W * 0.95;
-    const room = yFrom - yTo - portraitH - style.year * 2;
-    const tx = x + bar / 2 + style.name * 0.25;
-    const ty = yTo + portraitH + style.year;
-    const name = fit(`${p.person.name}  ${years(p)}`, room + style.year * 3, style.name);
-    if (name !== "") push(2, `<text class="name lod-2" font-size="${n(style.name)}" transform="translate(${n(tx)} ${n(ty)}) rotate(90)" dy="0.8em">${esc(name)}</text>`);
-    if (p.person.portrait !== null && show(2)) {
-      push(2, `<a class="lod-2" href="${esc(href)}"><clipPath id="clip-${esc(p.person.id)}"><circle cx="${n(x)}" cy="${n(yTo + W * 0.47)}" r="${n(W * 0.45)}"/></clipPath><image href="${esc(p.person.portrait)}" x="${n(x - W * 0.45)}" y="${n(yTo + W * 0.02)}" width="${n(W * 0.9)}" height="${n(W * 0.9)}" clip-path="url(#clip-${esc(p.person.id)})" preserveAspectRatio="xMidYMid slice"/></a>`);
-    }
-    const details = [
-      p.person.born?.place?.text === undefined ? "" : `b. ${p.person.born.place.text}`,
-      p.person.occupation ?? "",
-      p.person.died?.place?.text === undefined ? "" : `d. ${p.person.died.place.text}`,
-    ].filter((t) => t !== "");
-    const used = textWidth(name, style.name) + style.name;
-    const detail = fit(details.join(" · "), room - used, style.detail);
-    if (detail !== "") push(3, `<text class="detail lod-3" font-size="${n(style.detail)}" transform="translate(${n(tx)} ${n(ty + used)}) rotate(90)" dy="1.1em">${esc(detail)}</text>`);
-
-    // Family moments on the bar: voyages, military service, land.
+    // Military service and land on the bar.
     for (const m of p.person.moments) {
+      if (m.kind === "voyage") continue;
       const ym = y(m.year) ?? 0;
-      const shape = m.kind === "military" ? star(x, ym, bar * 1.3) : m.kind === "land" ? `<rect x="${n(x - bar)}" y="${n(ym - bar)}" width="${n(bar * 2)}" height="${n(bar * 2)}"/>` : `<circle cx="${n(x)}" cy="${n(ym)}" r="${n(bar * 0.9)}"/>`;
-      markers.push(`<g class="moment ${m.kind} lod-3"><title>${esc(`${p.person.name}: ${m.title}, ${m.year}${m.note === null ? "" : `. ${m.note}`}`)}</title>${shape}</g>`);
+      const shape = m.kind === "military" ? star(x, ym, bar * 1.3) : `<rect x="${n(x - bar)}" y="${n(ym - bar)}" width="${n(bar * 2)}" height="${n(bar * 2)}"/>`;
+      markers.push(`<g class="moment ${m.kind} lod-3" data-id="${esc(p.person.id)}" data-moment="${m.kind}" data-year="${m.year}"><title>${esc(`${p.person.name}: ${m.title}, ${m.year}${m.note === null ? "" : `. ${m.note}`}`)}</title>${shape}</g>`);
     }
     // One voyage per person: an emigration and an arrival within a year are the same crossing.
-    const voyages = p.person.moments.filter((m) => m.kind === "voyage");
     const crossings: Moment[][] = [];
-    for (const m of voyages) {
+    for (const m of p.person.moments.filter((q) => q.kind === "voyage")) {
       const same = crossings.find((c) => c.some((o) => Math.abs(o.year - m.year) <= 1));
       if (same !== undefined) same.push(m);
       else crossings.push([m]);
@@ -313,119 +370,175 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
       const cites = c.flatMap((m) => m.cites);
       const ship = history?.ships.find((sc) => cites.includes(sc.source))?.ship;
       const note = c.map((m) => m.note).find((t) => t !== null && /ship|steamer|on the /i.test(t)) ?? c.map((m) => m.note).find((t) => t !== null) ?? null;
+      const town = (m: Moment | undefined): string => m?.place?.text.split(",")[0]?.replace(/\s*\(.*\)$/, "").trim() ?? "";
+      const fromTown = town(c.find((m) => m.title === "Emigrated"));
+      const toTown = town(c.find((m) => m.title === "Arrived"));
+      const route = fromTown !== "" && toTown !== "" ? `${fromTown} → ${toTown}` : fromTown !== "" ? `from ${fromTown}` : toTown !== "" ? `to ${toTown}` : "";
       const key = pic?.file ?? (ship === undefined ? `${p.person.id}-${c[0]?.year ?? 0}` : `${ship}-${c[0]?.year ?? 0}`);
       const year = Math.min(...c.map((m) => m.year));
       const v = voyagesByKey.get(key);
-      if (v === undefined) voyagesByKey.set(key, { year, pic, ship, note, people: [p] });
-      else v.people.push(p);
+      if (v === undefined) voyagesByKey.set(key, { year, pic, ship, note, route, people: [p] });
+      else {
+        v.people.push(p);
+        if (v.route === "") v.route = route;
+      }
+      push(1, `<g class="voyage-mark lod-1" data-voyage="${esc(key)}">${ship_(x, y(year) ?? 0, bar * 1.4)}</g>`);
     }
   }
-  // Each voyage beside the bar that made it: the ship's picture when the records hold one of
-  // that very ship, its name when known, and who sailed, put in the nearest space no bar or
-  // other picture takes, with a leader to each sailor's bar.
-  const taken: Box[] = [];
+
+  // Each voyage on a poster: the ship's picture when the records hold one of that very ship,
+  // its name when known and who sailed, put in the nearest free space, with a leader to each
+  // sailor's bar. The page places these itself, at screen size.
+  // The era and event margins of a poster are kept for their labels.
+  const taken: Box[] = web
+    ? []
+    : [
+        { x: -1e6, y: -1e6, w: 1e6 + G, h: 2e6 },
+        { x: width - G, y: -1e6, w: 1e6, h: 2e6 },
+        // The names above the chart, and the family lines and key under it.
+        { x: -1e6, y: -1e6, w: 2e6, h: 1e6 + chartTop },
+        { x: -1e6, y: (y(lay.bottom) ?? 0) - style.label * 4.6, w: 2e6, h: 1e6 },
+      ];
   const bars: Box[] = lay.people
     .filter((q) => !(q.person.living && q.person.born === null))
     .map((q) => ({ x: cx(q) - W * 0.5, y: y(q.span.to) ?? 0, w: W, h: (y(q.span.from) ?? 0) - (y(q.span.to) ?? 0) }));
-  const sorted = [...voyagesByKey.values()].sort((a, b) => (a.pic === undefined ? 1 : 0) - (b.pic === undefined ? 1 : 0) || a.year - b.year);
-  for (const v of sorted) {
+  const sorted = [...voyagesByKey.entries()].sort(([, a], [, b]) => (a.pic === undefined ? 1 : 0) - (b.pic === undefined ? 1 : 0) || a.year - b.year);
+  const webVoyages: WebVoyage[] = [];
+  for (const [key, v] of sorted) {
     const first = v.people[0];
     if (first === undefined) continue;
+    const names = v.people.length > 2 ? `${first.person.name} and ${v.people.length - 1} others` : v.people.map((q) => q.person.name).join(" and ");
+    const yv = y(v.year) ?? 0;
+    if (web) {
+      webVoyages.push({ key, year: v.year, x: cx(first), y: yv, people: v.people.map((q) => q.person.id), names, ship: v.ship ?? "", route: v.route, note: v.note ?? "", picture: v.pic ?? null });
+      continue;
+    }
     const w = v.pic === undefined ? W * 6 : W * 7;
     const h = v.pic === undefined ? 0 : w * 0.62;
-    const names = v.people.length > 2 ? `${first.person.name} and ${v.people.length - 1} others` : v.people.map((q) => q.person.name).join(" and ");
-    const title = v.ship === undefined ? `Voyage, ${v.year}` : `${v.ship}, ${v.year}`;
+    const title = v.ship === undefined ? `Sailed ${v.year}` : `Sailed ${v.year}, ${v.ship.replace(/^SS /, "")}`;
     const nameSize = style.detail;
     const titleSize = style.name * 0.85;
     const nameLines = Math.min(3, Math.ceil(textWidth(names, nameSize) / w));
-    const boxH = h + titleSize * 1.4 + nameLines * nameSize * 1.25 + (show(3) && v.note !== null ? nameSize * 2.6 : 0);
-    const yv = y(v.year) ?? 0;
+    const boxH = h + titleSize * 1.4 + nameLines * nameSize * 1.25 + (show(3) && v.route !== "" ? nameSize * 1.4 : 0);
     const at = findSpace({ x: cx(first), y: yv }, w, boxH, [...bars, ...taken], W, style.year);
     taken.push({ x: at.x - 2, y: at.y - 2, w: w + 4, h: boxH + 4 });
     const leaders = v.people.map((q) => `<path class="leader ship-leader" d="M${n(cx(q))} ${n(yv)} L${n(at.x + (cx(q) < at.x ? 0 : w))} ${n(at.y + Math.max(h, titleSize) / 2)}"/>`).join("");
     const picture = v.pic === undefined ? "" : image(v.pic, at.x, at.y, w, h, "pic");
     const t1 = `<text class="callout-title" x="${n(at.x)}" y="${n(at.y + h + titleSize * 1.05)}" font-size="${n(titleSize)}">${esc(title)}</text>`;
     const t2 = wrap(names, at.x, at.y + h + titleSize * 1.4 + nameSize, w, nameSize, "callout-names", 3);
-    const t3 = show(3) && v.note !== null ? wrap(v.note, at.x, at.y + h + titleSize * 1.4 + nameLines * nameSize * 1.25 + nameSize, w, nameSize * 0.9, "lod-3 callout-note", 2) : "";
+    const t3 = show(3) && v.route !== "" ? `<text class="callout-note lod-3" x="${n(at.x)}" y="${n(at.y + h + titleSize * 1.4 + nameLines * nameSize * 1.25 + nameSize)}" font-size="${n(nameSize)}">${esc(v.route)}</text>` : "";
     push(2, `<g class="lod-2 voyage-callout"><rect class="callout-bg" x="${n(at.x - 1)}" y="${n(at.y - 1)}" width="${n(w + 2)}" height="${n(boxH + 2)}"/>${leaders}${picture}${t1}${t2}${t3}</g>`);
+  }
+
+  // Portraits on a poster: head and shoulders at 3:4 beside the bar in its adult years, in free
+  // space, nearest generations first. The page places its own.
+  if (!web) {
+    const faceW = style.only === 1 ? W * 2.4 : W * 3;
+    const faceH = (faceW * 4) / 3;
+    for (const p of [...lay.people].sort((a, b) => a.person.generation - b.person.generation)) {
+      const pic = p.person.portrait;
+      if (pic === null) continue;
+      const adult = Math.min(p.span.from + 30, (p.span.from + p.span.to) / 2);
+      const near = { x: cx(p), y: y(adult) ?? 0 };
+      const at = findSpace(near, faceW, faceH, [...bars.filter((b) => Math.abs(b.x + W / 2 - near.x) > 1), ...taken], W, style.year);
+      taken.push({ x: at.x - 2, y: at.y - 2, w: faceW + 4, h: faceH + 4 });
+      const box = portraitBox(pic);
+      const id = `face-${esc(p.person.id)}`;
+      const leader = at.x > near.x ? `M${n(near.x)} ${n(near.y)} L${n(at.x)} ${n(at.y + faceH / 2)}` : `M${n(near.x)} ${n(near.y)} L${n(at.x + faceW)} ${n(at.y + faceH / 2)}`;
+      push(1, `<g class="face lod-1"><path class="leader" d="${leader}"/><clipPath id="${id}"><rect x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" rx="${n(faceW * 0.08)}"/></clipPath><g clip-path="url(#${id})"><svg x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" preserveAspectRatio="xMidYMid slice"><image href="${esc(pic.file)}" width="${pic.width}" height="${pic.height}"/></svg></g><rect class="frame" x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" rx="${n(faceW * 0.08)}"/></g>`);
+    }
   }
   if (show(3)) out.push(...markers);
 
-  // Events from the history file: a tick on each bar they reached and a title on the right.
-  for (const ev of history?.events ?? []) {
+  // Events from the history file: a tick on each bar they reached; a poster titles them on the
+  // right, the page lists them with the eras.
+  (history?.events ?? []).forEach((ev, i) => {
     const hit = lay.people.filter((p) => reached(ev, p));
-    if (hit.length === 0) continue;
+    if (hit.length === 0) return;
+    const key = `v${i}`;
+    webEras.push({ key, kind: "event", from: ev.from, to: ev.to, title: ev.title, note: ev.note, people: hit.map((p) => p.person.id) });
     const ye = y(ev.from) ?? 0;
-    for (const p of hit) push(3, `<line class="event-tick lod-3" x1="${n(cx(p) - bar)}" x2="${n(cx(p) + bar)}" y1="${n(ye)}" y2="${n(ye)}"/>`);
-    if (!show(2)) continue;
-    const pic = ev.image;
+    for (const p of hit) push(3, `<line class="event-tick lod-3" data-era="${key}" x1="${n(cx(p) - bar)}" x2="${n(cx(p) + bar)}" y1="${n(ye)}" y2="${n(ye)}"/>`);
+    if (web || !show(2)) return;
     const w = G * 0.8;
-    const h = pic === null ? 0 : w * 0.6;
     right.push({
       y: ye,
-      height: style.label * 1.9 + h + (show(3) && ev.note !== "" ? style.detail * 3.8 : 0),
+      height: style.label * 1.9 + (show(3) && ev.note !== "" ? style.detail * 3.8 : 0),
       draw: (yy) =>
-        `<g class="lod-2 event"><text class="event-title" x="${n(width - G * 0.88)}" y="${n(yy + style.label * 0.8)}" font-size="${n(style.label * 0.85)}">${esc(ev.title)}</text><text class="era-years" x="${n(width - G * 0.88)}" y="${n(yy + style.label * 1.65)}" font-size="${n(style.label * 0.7)}">${ev.from === ev.to ? ev.from : `${ev.from}–${ev.to}`}</text>${pic === null ? "" : image(pic, width - G * 0.88, yy + style.label * 1.9, w, h, "pic")}${show(3) && ev.note !== "" ? wrap(ev.note, width - G * 0.88, yy + style.label * 1.9 + h + style.detail * 1.2, w, style.detail, "lod-3 callout-note", 3) : ""}<path class="leader" d="M${n(width - G * 0.92)} ${n(yy + style.label * 0.5)} H${n(width - G)}"/></g>`,
+        `<g class="event"><text class="event-title" x="${n(width - G * 0.88)}" y="${n(yy + style.label * 0.8)}" font-size="${n(style.label * 0.85)}">${esc(ev.title)}</text><text class="era-years" x="${n(width - G * 0.88)}" y="${n(yy + style.label * 1.65)}" font-size="${n(style.label * 0.7)}">${ev.from === ev.to ? ev.from : `${ev.from}–${ev.to}`}</text>${show(3) && ev.note !== "" ? wrap(ev.note, width - G * 0.88, yy + style.label * 1.9 + style.detail * 1.2, w, style.detail, "lod-3 callout-note", 3) : ""}<path class="leader" d="M${n(width - G * 0.92)} ${n(yy + style.label * 0.5)} H${n(width - G)}"/></g>`,
     });
-  }
+  });
 
-  // Moments from the history file, for one ancestor each.
-  for (const fm of history?.family ?? []) {
+  // Places and things from the history file, for one ancestor each, with a picture: a poster
+  // puts them in the right margin, the page beside the bar. One without a picture is waiting for
+  // a decision and is not drawn.
+  const webPlaces: WebPlace[] = [];
+  (history?.family ?? []).forEach((fm, i) => {
     const p = lay.byId.get(fm.person.replaceAll("@", ""));
-    if (p === undefined) continue;
-    const ym = y(fm.year) ?? 0;
-    push(3, `<g class="moment family lod-3"><title>${esc(`${p.person.name}: ${fm.title}, ${fm.year}. ${fm.note}`)}</title>${star(cx(p), ym, bar * 1.3)}</g>`);
     const pic = fm.image;
-    if (pic === null || !show(2)) continue;
-    const w = G * 0.8;
-    const h = w * 0.6;
-    right.push({
-      y: ym,
-      height: h + style.label * 1.6 + style.detail * 2.6,
-      draw: (yy) =>
-        `<g class="lod-2"><path class="leader" d="M${n(cx(p) + bar)} ${n(ym)} H${n(width - G * 0.92)} V${n(yy + h / 2)}"/>${image(pic, width - G * 0.88, yy, w, h, "pic")}<text class="callout-title" x="${n(width - G * 0.88)}" y="${n(yy + h + style.label * 0.95)}" font-size="${n(style.label * 0.8)}">${esc(`${fm.title}, ${fm.year}`)}</text>${show(3) ? wrap(fm.note, width - G * 0.88, yy + h + style.label * 1.3 + style.detail, w, style.detail, "lod-3 callout-note", 2) : ""}</g>`,
-    });
+    if (p === undefined || pic === null) return;
+    const ym = y(Math.min(Math.max(fm.year, p.span.from), p.span.to)) ?? 0;
+    if (web) {
+      webPlaces.push({ key: `f${i}`, person: p.person.id, year: fm.year, x: cx(p), y: ym, title: fm.title, note: fm.note, picture: pic });
+      return;
+    }
+    if (!show(2)) return;
+    // Beside the bar in free space, like the voyages, with a leader.
+    const w = W * 5;
+    const h = w * 0.66;
+    const titleSize = style.detail * 1.1;
+    const boxH = h + titleSize * 1.5;
+    const at = findSpace({ x: cx(p), y: ym }, w, boxH, [...bars, ...taken], W, style.year);
+    taken.push({ x: at.x - 2, y: at.y - 2, w: w + 4, h: boxH + 4 });
+    const leader = `<path class="leader" d="M${n(cx(p))} ${n(ym)} L${n(at.x + (cx(p) < at.x ? 0 : w))} ${n(at.y + h / 2)}"/>`;
+    push(2, `<g class="lod-2 place-callout"><rect class="callout-bg" x="${n(at.x - 1)}" y="${n(at.y - 1)}" width="${n(w + 2)}" height="${n(boxH + 2)}"/>${leader}${image(pic, at.x, at.y, w, h, "pic")}<text class="callout-title" x="${n(at.x)}" y="${n(at.y + h + titleSize * 1.1)}" font-size="${n(titleSize)}">${esc(fit(fm.title, w, titleSize))}</text></g>`);
+  });
+
+  if (!web) {
+    out.push(`<g class="margin">${stack(left, chartTop)}</g>`);
+    if (show(2)) out.push(`<g class="margin">${stack(right, chartTop)}</g>`);
   }
 
-  if (show(1)) out.push(`<g class="margin">${stack(left, chartTop)}</g>`);
-  if (show(2)) out.push(`<g class="margin">${stack(right, chartTop)}</g>`);
+  // Family-line labels and the living, above and under a poster's chart.
+  if (!web) out.push(lineLabels(lay, style, cx, y, chartTop, show));
 
-  out.push(...bandLabels);
-
-  // Family-line labels and the living, in rows above the chart.
-  out.push(lineLabels(lay, style, cx, y, chartTop, show));
-
-  // Legend.
-  const legend: string[] = [];
-  let lx = G;
-  const ly = (y(lay.bottom) ?? 0) + style.label * 2.5;
-  const used = new Set(lay.people.flatMap((p) => [slot(p.homes.first), ...(p.homes.later === undefined ? [] : [slot(p.homes.later.country)])]));
-  for (let i = 0; i < SLOTS; i++) {
-    if (!used.has(i)) continue;
-    const label = i === SLOTS - 1 ? "Other or not placed" : countries[i] ?? "";
-    legend.push(`<rect class="bar c${i}" x="${n(lx)}" y="${n(ly - style.label * 0.7)}" width="${n(style.label * 1.6)}" height="${n(style.label * 0.7)}" rx="2"/><text class="legend" x="${n(lx + style.label * 2)}" y="${n(ly)}" font-size="${n(style.label * 0.85)}">${esc(label)}</text>`);
-    lx += style.label * 2.6 + textWidth(label, style.label * 0.85);
+  // A poster's key.
+  if (!web) {
+    const legend: string[] = [];
+    let lx = G;
+    const ly = (y(lay.bottom) ?? 0) + style.label * 2.5;
+    for (const { slot: i, label } of legendOf(data, lay)) {
+      legend.push(`<rect class="bar c${i}" x="${n(lx)}" y="${n(ly - style.label * 0.7)}" width="${n(style.label * 1.6)}" height="${n(style.label * 0.7)}" rx="2"/><text class="legend" x="${n(lx + style.label * 2)}" y="${n(ly)}" font-size="${n(style.label * 0.85)}">${esc(label)}</text>`);
+      lx += style.label * 2.6 + textWidth(label, style.label * 0.85);
+    }
+    const keys: [string, string][] = [
+      ["link proven", "Parent link proven by a record"],
+      ["link supported", "Supported by several records"],
+      ["link traditional", "From family tradition or a compiled book"],
+      ["link open", "Not yet settled"],
+    ];
+    let kx = G;
+    const ky = ly + style.label * 1.8;
+    for (const [cls, label] of keys) {
+      legend.push(`<path class="${cls}" d="M${n(kx)} ${n(ky - style.label * 0.3)} h${n(style.label * 2)}"/><text class="legend" x="${n(kx + style.label * 2.4)}" y="${n(ky)}" font-size="${n(style.label * 0.85)}">${label}</text>`);
+      kx += style.label * 3 + textWidth(label, style.label * 0.85);
+    }
+    legend.push(`<g class="voyage-mark">${ship_(kx + style.label, ky - style.label * 0.3, style.label * 0.6)}</g><text class="legend" x="${n(kx + style.label * 2)}" y="${n(ky)}" font-size="${n(style.label * 0.85)}">A voyage; the bar's colour changes with the country</text>`);
+    legend.push(`<text class="legend" x="${n(G)}" y="${n(ky + style.label * 1.6)}" font-size="${n(style.label * 0.85)}">A faded end means the year is estimated. Tinted bands are the eras in the margin, over the people they reached.</text>`);
+    push(1, `<g class="legend-box lod-1">${legend.join("")}</g>`);
   }
-  const keys: [string, string][] = [
-    ["link proven", "Proven link"],
-    ["link supported", "Supported"],
-    ["link traditional", "Traditional"],
-    ["link open", "Open"],
-    ["link again", "Same ancestor again"],
-    ["voyage", "Voyage"],
-  ];
-  let kx = G;
-  const ky = ly + style.label * 1.8;
-  for (const [cls, label] of keys) {
-    legend.push(`<path class="${cls}" d="M${n(kx)} ${n(ky - style.label * 0.3)} h${n(style.label * 2)}"/><text class="legend" x="${n(kx + style.label * 2.4)}" y="${n(ky)}" font-size="${n(style.label * 0.85)}">${label}</text>`);
-    kx += style.label * 3 + textWidth(label, style.label * 0.85);
-  }
-  legend.push(`<text class="legend muted" x="${n(kx + style.label)}" y="${n(ky)}" font-size="${n(style.label * 0.85)}">Faded ends: year estimated.</text>`);
-  if (style.only !== undefined) push(1, `<g class="legend-box lod-1">${legend.join("")}</g>`);
 
   const defs = `<defs><linearGradient id="fade-down" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ll-bg, #fff)" stop-opacity="0.85"/><stop offset="1" stop-color="var(--ll-bg, #fff)" stop-opacity="0"/></linearGradient><linearGradient id="fade-up" x1="0" x2="0" y1="1" y2="0"><stop offset="0" stop-color="var(--ll-bg, #fff)" stop-opacity="0.85"/><stop offset="1" stop-color="var(--ll-bg, #fff)" stop-opacity="0"/></linearGradient></defs>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" ${attrs}>${defs}<g class="viewport">${out.join("\n")}</g></svg>`;
-  return { svg, width, height, layout: lay };
+  const webData: WebData | null = web
+    ? { top: lay.top, bottom: lay.bottom, chartTop, yearUnit: style.year, column: W, width, height, root: data.root, people, voyages: webVoyages, places: webPlaces, eras: webEras.sort((a, b) => a.from - b.from), countries: legendOf(data, lay) }
+    : null;
+  return { svg, web: webData, width, height, layout: lay };
+}
+
+/** A small ship: hull and mast, centred on (x, y). */
+function ship_(x: number, y: number, r: number): string {
+  return `<path d="M${n(x - r)} ${n(y)} h${n(r * 2)} l${n(-r * 0.35)} ${n(r * 0.55)} h${n(-r * 1.3)} Z M${n(x)} ${n(y - r * 0.95)} v${n(r * 0.95)} M${n(x)} ${n(y - r * 0.9)} l${n(r * 0.6)} ${n(r * 0.7)} h${n(-r * 0.6)}"/>`;
 }
 
 interface Box {
@@ -517,7 +630,7 @@ function lineLabels(
       const living = p.person.living && p.person.born === null;
       const barTop = living ? chartTop - style.label * 0.4 : y(p.span.to) ?? chartTop;
       if (i > 0 || !living) out.push(`<path class="leader" d="M${n(x + w / 2)} ${n(ry + size * 0.3)} L${n(cx(p))} ${n(barTop)}"/>`);
-      out.push(`<text class="line-label keep declutter${living ? " living" : ""}" data-p="${gen === 0 ? 0 : 2}" style="--fs:${n(size)}" x="${n(x + w / 2)}" y="${n(ry)}" text-anchor="middle" font-size="${n(size)}">${esc(p.person.name)}</text>`);
+      out.push(`<text class="line-label${living ? " living" : ""}" x="${n(x + w / 2)}" y="${n(ry)}" text-anchor="middle" font-size="${n(size)}">${esc(p.person.name)}</text>`);
     }
   }
   const base = (y(lay.bottom) ?? 0) - style.label * 0.2;
@@ -528,8 +641,8 @@ function lineLabels(
       const x0 = style.gutter + p.range[0] * W + W * 0.15;
       const x1 = style.gutter + (p.range[1] + 1) * W - W * 0.15;
       const label = surname(p.person.name);
-      out.push(`<path class="bracket${gen === 3 ? " near" : ""}" d="M${n(x0)} ${n(ry - size * 1.3)} v${n(size * 0.4)} H${n(x1)} v${n(-size * 0.4)}"/>`);
-      out.push(`<text class="line-label keep declutter${gen === 3 ? " near" : ""}" data-p="${gen === 2 ? 1 : 3}" style="--fs:${n(size)}" x="${n((x0 + x1) / 2)}" y="${n(ry)}" text-anchor="middle" font-size="${n(size)}">${esc(label)}</text>`);
+      out.push(`<path class="bracket" d="M${n(x0)} ${n(ry - size * 1.3)} v${n(size * 0.4)} H${n(x1)} v${n(-size * 0.4)}"/>`);
+      out.push(`<text class="line-label" x="${n((x0 + x1) / 2)}" y="${n(ry)}" text-anchor="middle" font-size="${n(size)}">${esc(label)}</text>`);
     }
   }
   return `<g class="lines lod-1">${out.join("")}</g>`;

@@ -3,6 +3,8 @@
 //! the family's own history file of eras and events (`data/eras.json`, docs/FORMAT.md).
 //! The site lays the chart out; nothing here decides where a bar goes.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -47,8 +49,8 @@ pub struct LifePerson {
     pub died: Option<LifeEvent>,
     /// The first occupation the tree gives.
     pub occupation: Option<String>,
-    /// The portrait from their page, from the site root.
-    pub portrait: Option<String>,
+    /// The portrait from their page, and how to crop it.
+    pub portrait: Option<LifePortrait>,
     /// Voyages, military service and land, in date order.
     pub moments: Vec<Moment>,
 }
@@ -232,4 +234,68 @@ pub struct ShipChoice {
     pub evidence: String,
     #[serde(default)]
     pub candidates: Vec<Picture>,
+}
+
+/// A person's picture on the chart: the file, its size and the head-and-shoulders crop.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LifePortrait {
+    /// From the site root.
+    pub file: String,
+    pub kind: PictureKind,
+    /// The image's size in pixels, for placing the crop.
+    pub width: u32,
+    pub height: u32,
+    /// The part to show, in thousandths of the image's width and height; none, the top of the
+    /// picture.
+    pub crop: Option<Crop>,
+}
+
+/// What a picture of a person shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PictureKind {
+    /// A head or head and shoulders.
+    Face,
+    /// A full figure.
+    Person,
+    /// Several people: shown only with a crop to the person's face.
+    Group,
+    /// A headstone, a house: not shown as the person's portrait.
+    Object,
+}
+
+/// A crop box in thousandths of the image's width (`x`, `w`) and height (`y`, `h`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Crop {
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+}
+
+/// One entry of `data/portraits.json`, by the image's path in the records index: what it shows
+/// and the box around the person's head and shoulders, as fractions of the image (0 to 1).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PortraitNote {
+    pub kind: PictureKind,
+    /// `[x, y, width, height]`.
+    #[serde(default)]
+    pub crop: Option<[f64; 4]>,
+    /// For a photograph of several ancestors, each one's box by their id (`@I1@`).
+    #[serde(default)]
+    pub people: BTreeMap<String, [f64; 4]>,
+}
+
+/// A photograph's size and its note, as the export reads them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoInfo {
+    pub width: u32,
+    pub height: u32,
+    pub note: Option<PortraitNote>,
 }

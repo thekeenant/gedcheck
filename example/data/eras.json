@@ -5,23 +5,24 @@
       "to": 1915,
       "title": "Emigration from Norway",
       "note": "About 800,000 people left Norway for America in these years.",
-      "places": ["Norway"],
-      "image": {
-        "file": "lifelines/examplevik-harbour.png",
-        "credit": "Invented example image",
-        "link": "https://archive.example/examplevik/harbour",
-        "title": "Examplevik harbour"
-      },
-      "candidates": [],
-      "sources": ["Store norske leksikon, \"Utvandring\", https://snl.no/utvandring"]
+      "places": [
+        "Norway"
+      ],
+      "sources": [
+        "Store norske leksikon, \"Utvandring\", https://snl.no/utvandring"
+      ]
     },
     {
       "from": 1917,
       "to": 1918,
       "title": "First World War",
       "note": "The United States entered the war in April 1917.",
-      "places": ["United States"],
-      "sources": ["U.S. National Archives, \"World War I\", https://www.archives.gov/research/military/ww1"]
+      "places": [
+        "United States"
+      ],
+      "sources": [
+        "U.S. National Archives, \"World War I\", https://www.archives.gov/research/military/ww1"
+      ]
     }
   ],
   "events": [
@@ -30,8 +31,12 @@
       "to": 1862,
       "title": "Homestead Act",
       "note": "Free land in the West for anyone who farmed it for five years.",
-      "places": ["United States"],
-      "sources": ["Library of Congress, \"Homestead Act\", https://www.loc.gov/item/today-in-history/may-20/"]
+      "places": [
+        "United States"
+      ],
+      "sources": [
+        "Library of Congress, \"Homestead Act\", https://www.loc.gov/item/today-in-history/may-20/"
+      ]
     }
   ],
   "ships": [
@@ -42,7 +47,13 @@
     }
   ],
   "posters": [
-    { "level": "people", "widthCm": 40 },
-    { "level": "full", "widthCm": 60 }
+    {
+      "level": "people",
+      "widthCm": 40
+    },
+    {
+      "level": "full",
+      "widthCm": 60
+    }
   ]
 }

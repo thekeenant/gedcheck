@@ -9,7 +9,7 @@ const slots = (colours: readonly string[]): string =>
 
 /** The rules every chart uses, reading the colours from custom properties. */
 const RULES = `
-.ll text{font-family:var(--serif,Georgia,serif);fill:var(--ll-text)}
+.ll text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;fill:var(--ll-text)}
 .ll .bar{rx:inherit}
 ${LIGHT.map((_, i) => `.ll .c${i}{fill:var(--ll-c${i})}`).join("")}
 .ll .grid{stroke:var(--ll-rule);stroke-width:.4;stroke-dasharray:2 3}
@@ -25,8 +25,8 @@ ${LIGHT.map((_, i) => `.ll .c${i}{fill:var(--ll-c${i})}`).join("")}
 .ll .link.traditional{stroke-dasharray:2 2;opacity:.6}
 .ll .link.open{stroke-dasharray:.8 2;opacity:.5}
 .ll .link.again{stroke:var(--ll-again);stroke-dasharray:1 2.5;opacity:.9}
-.ll .voyage{fill:none;stroke:var(--ll-voyage);stroke-width:1.1;stroke-dasharray:1.6 1.6}
-.ll .voyage-dot{fill:var(--ll-bg);stroke:var(--ll-voyage);stroke-width:1}
+.ll .voyage-mark path{fill:var(--ll-bg);stroke:var(--ll-voyage);stroke-width:.9;stroke-linejoin:round}
+.ll .era.hl,.ll .event-tick.hl{fill:var(--ll-era-hl);stroke:var(--ll-voyage);stroke-width:1.2}
 .ll .arrow{fill:none;stroke:var(--ll-text);stroke-width:.8}
 .ll .moment{fill:var(--ll-bg);stroke:var(--ll-text);stroke-width:.6}
 .ll .moment.military,.ll .moment.family{fill:var(--ll-voyage)}
@@ -36,24 +36,19 @@ ${LIGHT.map((_, i) => `.ll .c${i}{fill:var(--ll-c${i})}`).join("")}
 .ll .frame{fill:none;stroke:var(--ll-rule);stroke-width:.6}
 .ll .name{fill:var(--ll-text)}
 .ll .detail,.ll .callout-note,.ll .era-note{fill:var(--ll-muted)}
+.ll .name,.ll .line-label{font-weight:600}
 .ll a:hover .bar{filter:brightness(.8)}
 `;
 
-const lightVars = `--ll-text:#202122;--ll-muted:#54595d;--ll-rule:#a2a9b1;--ll-bg:#ffffff;--ll-era:rgba(214,190,140,.22);--ll-era-edge:rgba(160,130,70,.35);--ll-link:#54595d;--ll-again:#6a4ce2;--ll-voyage:#b8452e;--ll-era-text:#7a5a1e;${slots(LIGHT)}`;
-const darkVars = `--ll-text:#eaecf0;--ll-muted:#a2a9b1;--ll-rule:#54595d;--ll-bg:#101418;--ll-era:rgba(214,190,140,.13);--ll-era-edge:rgba(214,190,140,.3);--ll-link:#a2a9b1;--ll-again:#9887ef;--ll-voyage:#eb7a5e;--ll-era-text:#e0c58c;${slots(DARK)}`;
+const lightVars = `--ll-text:#202122;--ll-muted:#3f4347;--ll-rule:#a2a9b1;--ll-bg:#ffffff;--ll-era:rgba(214,190,140,.14);--ll-era-edge:rgba(160,130,70,.18);--ll-era-hl:rgba(214,170,90,.38);--ll-era-strong:#c9a868;--ll-link:#54595d;--ll-again:#6a4ce2;--ll-voyage:#b8452e;--ll-era-text:#7a5a1e;${slots(LIGHT)}`;
+const darkVars = `--ll-text:#f1f2f4;--ll-muted:#c8ccd1;--ll-rule:#54595d;--ll-bg:#101418;--ll-era:rgba(214,190,140,.08);--ll-era-edge:rgba(214,190,140,.14);--ll-era-hl:rgba(214,190,140,.3);--ll-era-strong:#9c8150;--ll-link:#a2a9b1;--ll-again:#9887ef;--ll-voyage:#eb7a5e;--ll-era-text:#e0c58c;${slots(DARK)}`;
 
-/** For the page: light, dark by preference, and the site's theme switch. Labels marked `keep`
- * grow as the chart zooms out so they stay at least 11 px on screen (`--ll-px` is screen pixels
- * per chart unit, set by the zoom script). */
+/** For the page: light, dark by preference, and the site's theme switch. The page's text is
+ * HTML over the drawing (lifelines.astro), so the drawing itself carries no words. */
 export const CHART_CSS = `
-.ll .keep{font-size:max(calc(var(--fs) * 1px), calc(11px / var(--ll-px, 1000)));paint-order:stroke;stroke:var(--ll-bg);stroke-width:calc(3px / var(--ll-px, 1));stroke-linejoin:round}
-.ll .band-label{font-weight:600;font-style:italic;fill:var(--ll-era-text)}
-.ll[data-zoomed] .band-label{display:none}
-.ll:not([data-zoomed]) .near{display:none}
-.ll .line-label.hidden{visibility:hidden}
-.ll{${lightVars}}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .ll{${darkVars}}}
-:root[data-theme="dark"] .ll{${darkVars}}
+.ll,.ll-app{${lightVars}}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) :is(.ll,.ll-app){${darkVars}}}
+:root[data-theme="dark"] :is(.ll,.ll-app){${darkVars}}
 ${RULES}`;
 
 /** For a printed poster: light only. */

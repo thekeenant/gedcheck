@@ -2733,10 +2733,24 @@
 		return zoom$1;
 	}
 	// src/scripts/lifelines.ts
-	var KEY = "gedcheck-lifelines-level";
-	var READABLE = 9;
 	var isLevel = (v) => v === 1 || v === 2 || v === 3;
-	function saved() {
+	var LEVEL_NAMES = {
+		1: "overview",
+		2: "people",
+		3: "full"
+	};
+	var KEY = "gedcheck-lifelines-level";
+	/** Screen sizes, in CSS pixels. */
+	var NAME_PX = 13;
+	var DETAIL_PX = 11.5;
+	var FACE_SMALL = [33, 44];
+	var FACE_LARGE = [48, 64];
+	var SHIP = [78, 52];
+	var PLACE = [72, 54];
+	/** Room above the chart for the root, parents and grandparents by name. */
+	var HEADER = 124;
+	var hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+	function readLevel() {
 		try {
 			const v = Number(localStorage.getItem(KEY));
 			return isLevel(v) ? v : 1;
@@ -2744,76 +2758,755 @@
 			return 1;
 		}
 	}
-	function save(level) {
+	function saveLevel(level) {
 		try {
 			localStorage.setItem(KEY, String(level));
 		} catch {}
 	}
+	var el = (tag, cls, text) => {
+		const e = document.createElement(tag);
+		if (cls !== "") e.className = cls;
+		if (text !== void 0) e.textContent = text;
+		return e;
+	};
 	function start() {
-		const svg = document.querySelector("svg.ll");
+		const frame = document.querySelector(".ll-frame");
+		const svg = frame?.querySelector("svg.ll");
 		const view = svg?.querySelector("g.viewport");
-		if (!svg || !view) return;
-		const nameSize = Number(svg.dataset["name"] ?? "8");
-		const detailSize = Number(svg.dataset["detail"] ?? "5.5");
-		const labelSize = Number(svg.dataset["label"] ?? "13");
-		const box = svg.viewBox.baseVal;
-		let chosen = saved();
-		let k = 1;
-		/** Screen pixels per chart unit at zoom 1, from the viewBox fitted into the frame. */
-		const base = () => {
-			const r = svg.getBoundingClientRect();
-			return Math.min(r.width / box.width, r.height / box.height);
+		const over = frame?.querySelector(".ll-over");
+		const json = document.getElementById("ll-data")?.textContent;
+		if (!frame || !svg || !view || !over || json === void 0 || json === null) return;
+		const data = JSON.parse(json);
+		const byId = new Map(data.people.map((p) => [p.id, p]));
+		const axis = document.querySelector(".ll-axis");
+		const mini = document.querySelector(".ll-mini");
+		const rail = document.querySelector(".ll-rail");
+		const railList = rail?.querySelector("ol") ?? null;
+		const card = document.querySelector(".ll-card");
+		const leaders = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		leaders.setAttribute("class", "ll-leaders");
+		const measure = document.createElement("canvas").getContext("2d");
+		const width = (text, px, weight) => {
+			if (measure === null) return text.length * px * .55;
+			measure.font = `${weight} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+			return measure.measureText(text).width;
 		};
-		const buttons = [...document.querySelectorAll(".ll-controls [data-level]")];
-		const labels = [...svg.querySelectorAll(".declutter")].sort((a, b) => Number(a.dataset["p"] ?? "9") - Number(b.dataset["p"] ?? "9"));
+		let chosen = readLevel();
+		let t = identity;
+		let focus = null;
+		let highlighted = null;
+		/** Screen pixels per drawing unit at zoom 1: the drawing's width fitted to the frame's. */
+		const base = () => frame.clientWidth / data.width;
+		const phone = () => frame.clientWidth < 700;
+		/** The part of the frame not under the pinned axis, timeline and rail. */
+		const inset = () => {
+			const w = frame.clientWidth;
+			const h = frame.clientHeight;
+			const open = rail?.classList.contains("closed") === false;
+			if (phone()) return {
+				x: 40,
+				y: 44,
+				w: w - 40,
+				h: h - 44 - (open ? 118 : 40)
+			};
+			const left = 136 + (open ? 250 : 0);
+			return {
+				x: left,
+				y: 0,
+				w: w - left,
+				h
+			};
+		};
+		const sx = (x) => t.k * base() * x + t.x;
+		const sy = (y) => t.k * base() * y + t.y;
+		const yearAt = (screenY) => data.top - ((screenY - t.y) / (t.k * base()) - data.chartTop) / data.yearUnit;
+		const yOfYear = (year) => data.chartTop + (data.top - year) * data.yearUnit;
+		const behaviour = zoom_default().scaleExtent([.6, 400]).on("zoom", (event) => {
+			t = event.transform;
+			view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k})`);
+			schedule();
+			saveHashSoon();
+		});
+		const selection = select_default(frame);
+		selection.call(behaviour).on("dblclick.zoom", null);
+		/** Moves the view so drawing point (x, y) is at the middle of the free part, at zoom k. */
+		const centre = (x, y, k) => {
+			const r = inset();
+			const b = base();
+			selection.call(behaviour.transform, identity.translate(r.x + r.w / 2 - k * b * x, r.y + r.h / 2 - k * b * y).scale(k));
+		};
+		/** The first view: the root at the top centre, from today down to the great-grandparents'
+		* births. The parents and grandparents are named in the rows above the chart even when
+		* their bars are off to the side. */
+		const home = () => {
+			const deeper = data.people.filter((p) => p.gen <= 3 && !(p.living && p.years === ""));
+			if (deeper.length === 0) return fit();
+			const lowest = Math.max(...deeper.map((p) => p.bottom), data.chartTop + 40);
+			const r = inset();
+			const k = Math.max(.6, Math.min((r.h - HEADER - 8) / (base() * (lowest + 10 - data.chartTop)), 400));
+			const centreX = byId.get(data.root)?.x ?? data.width / 2;
+			selection.call(behaviour.transform, identity.translate(r.x + r.w / 2 - k * base() * centreX, r.y + HEADER + 6 - k * base() * data.chartTop).scale(k));
+		};
+		const fit = () => {
+			const r = inset();
+			const k = Math.min(r.w / (base() * data.width), r.h / (base() * data.height));
+			selection.call(behaviour.transform, identity.translate(r.x, r.y).scale(k));
+		};
+		let hashTimer = 0;
+		const saveHashSoon = () => {
+			window.clearTimeout(hashTimer);
+			hashTimer = window.setTimeout(() => {
+				const r = inset();
+				const parts = [
+					`x=${((r.x + r.w / 2 - t.x) / (t.k * base()) / data.width).toFixed(4)}`,
+					`y=${Math.round(yearAt(r.y + r.h / 2))}`,
+					`z=${t.k.toFixed(2)}`,
+					`lod=${LEVEL_NAMES[chosen]}`
+				];
+				if (focus !== null) parts.push(`p=${encodeURIComponent(focus)}`);
+				const hash = `#${parts.join("&")}`;
+				if (location.hash !== hash) history.replaceState(null, "", hash);
+			}, 300);
+		};
+		const applyHash = () => {
+			const params = new URLSearchParams(location.hash.slice(1));
+			const num = (k, lo, hi) => {
+				const v = Number(params.get(k));
+				return params.has(k) && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : void 0;
+			};
+			const lod = params.get("lod");
+			const level = Object.entries(LEVEL_NAMES).find(([, name]) => name === lod)?.[0] ?? "";
+			if (isLevel(Number(level))) chosen = Number(level);
+			const z = num("z", .6, 400);
+			const p = params.get("p");
+			const person = p === null ? void 0 : byId.get(p);
+			if (person !== void 0) {
+				focus = person.id;
+				centre(person.x, (person.top + person.bottom) / 2, z ?? 6);
+				return true;
+			}
+			const x = num("x", 0, 1);
+			const y = num("y", data.bottom, data.top);
+			if (x === void 0 || y === void 0 || z === void 0) return false;
+			centre(x * data.width, yOfYear(y), z);
+			return true;
+		};
 		let pending = 0;
-		const declutter = () => {
+		const schedule = () => {
+			if (pending === 0) pending = requestAnimationFrame(render);
+		};
+		const level = () => {
+			const col = data.column * base() * t.k;
+			return Math.max(chosen, col >= 34 ? 3 : col >= 8 ? 2 : 1);
+		};
+		const portraitImg = (p, w, h) => {
+			const box = cropBox(p);
+			const scale = w / box.w;
+			const wrap = el("div", "ll-face-img");
+			const img = el("img", "");
+			img.src = p.file;
+			img.alt = "";
+			img.style.width = `${p.width * scale}px`;
+			img.style.height = `${p.height * scale}px`;
+			img.style.left = `${-box.x * scale}px`;
+			img.style.top = `${-box.y * scale}px`;
+			wrap.style.width = `${w}px`;
+			wrap.style.height = `${h}px`;
+			wrap.append(img);
+			return wrap;
+		};
+		const render = () => {
 			pending = 0;
-			const kept = [];
-			for (const el of labels) {
-				el.classList.remove("hidden");
-				const box = el.getBoundingClientRect();
-				if (box.width === 0) continue;
-				if (kept.some((k) => box.left < k.right + 4 && k.left < box.right + 4 && box.top < k.bottom && k.top < box.bottom)) el.classList.add("hidden");
-				else kept.push(box);
+			const lv = level();
+			svg.dataset["lod"] = String(lv);
+			svg.setAttribute("viewBox", `0 0 ${data.width} ${frame.clientHeight / base()}`);
+			svg.style.setProperty("--ll-px", String(base() * t.k));
+			for (const b of document.querySelectorAll("[data-level]")) b.setAttribute("aria-pressed", String(Number(b.dataset["level"]) === chosen));
+			const r = inset();
+			const W = frame.clientWidth;
+			const H = frame.clientHeight;
+			const parts = [];
+			const lines = [];
+			const taken = [];
+			const tools = document.querySelector(".ll-tools")?.getBoundingClientRect();
+			const fr = frame.getBoundingClientRect();
+			if (tools) taken.push({
+				x: tools.left - fr.left - 4,
+				y: tools.top - fr.top - 4,
+				w: tools.width + 8,
+				h: tools.height + 8
+			});
+			const visible = data.people.filter((p) => {
+				const x = sx(p.x);
+				return x > -40 && x < W + 40 && sy(p.bottom) > 0 && sy(p.top) < H;
+			});
+			const bars = visible.map((p) => ({
+				x: sx(p.x) - 4,
+				y: sy(p.top),
+				w: 8,
+				h: sy(p.bottom) - sy(p.top)
+			}));
+			const free = (rect, own) => rect.x >= r.x && rect.x + rect.w <= W && rect.y >= r.y && rect.y + rect.h <= r.y + r.h && !taken.some((q) => hits(q, rect)) && !bars.some((b) => b !== own && hits(b, rect));
+			const place = (ax, ay, w, h, own) => {
+				for (const dy of [
+					0,
+					-.7,
+					.7,
+					-1.4,
+					1.4,
+					-2.2,
+					2.2
+				]) for (const dx of [
+					10,
+					-10 - w,
+					26,
+					-26 - w
+				]) {
+					const rect = {
+						x: ax + dx,
+						y: ay - h / 2 + dy * h,
+						w,
+						h
+					};
+					if (free(rect, own)) return rect;
+				}
+				return null;
+			};
+			const nameOf = (p) => {
+				const bx = sx(p.x);
+				if (bx < r.x - 200 || bx > W) return;
+				const bottom = sy(p.bottom);
+				if (bottom < r.y + 17 && !(p.living && p.years === "")) return;
+				const top = Math.max(sy(p.top) + 2, r.y + 2);
+				const last = p.gen <= 2 ? Math.max(bottom - 16, top + 70) : bottom - 16;
+				const words = p.name.replace(/\s*\(.*?\)\s*/g, " ").trim().split(/\s+/);
+				const short = words.length > 2 ? `${words[0] ?? ""} ${words[words.length - 1] ?? ""}` : p.name;
+				const detail = lv >= 3 ? p.detail : "";
+				for (const name of p.name === short ? [p.name] : [p.name, short]) {
+					const yearsW = p.years === "" ? 0 : width(` ${p.years}`, 12, 500);
+					const w = width(name, NAME_PX, 600) + yearsW + 4;
+					const withDetail = detail === "" ? 0 : Math.min(width(detail, DETAIL_PX, 500), 420);
+					const x = bx + 7 + Math.max(w, withDetail) <= W - 4 ? bx + 7 : bx - 7 - w;
+					if (x < r.x) continue;
+					for (let yy = top; yy < Math.max(top + 1, last); yy += 17) {
+						const rect = {
+							x,
+							y: yy,
+							w: Math.max(w, withDetail),
+							h: detail === "" ? 17 : 32
+						};
+						const ok = !taken.some((q) => hits(q, rect));
+						const nameOnly = {
+							x,
+							y: yy,
+							w,
+							h: 17
+						};
+						if (!ok && (detail === "" || taken.some((q) => hits(q, nameOnly)))) continue;
+						const div = el("div", "ll-name");
+						div.style.transform = `translate(${x}px, ${yy}px)`;
+						div.dataset["id"] = p.id;
+						div.append(el("span", "n", name));
+						if (p.years !== "") div.append(el("span", "y", ` ${p.years}`));
+						if (ok && detail !== "") {
+							div.append(el("span", "d", detail));
+							taken.push(rect);
+						} else taken.push(nameOnly);
+						if (name !== p.name) div.title = p.name;
+						parts.push(div);
+						return;
+					}
+				}
+			};
+			const nearest = data.people.filter((q) => q.gen <= 2);
+			const headTop = sy(data.chartTop);
+			if (headTop - r.y > 114) {
+				let row = Math.max(r.y + 4, headTop - HEADER);
+				for (const gen of [
+					0,
+					1,
+					2
+				]) {
+					const rows = [];
+					for (const p of nearest.filter((q) => q.gen === gen).sort((a, b) => a.x - b.x)) {
+						const w = width(p.name, NAME_PX, 600) + (p.years === "" ? 0 : width(` ${p.years}`, 12, 500)) + 4;
+						const x = Math.min(Math.max(sx(p.x) - w / 2, r.x + 2), W - w - 2);
+						let i = rows.findIndex((spans) => spans.every((e, j) => j % 2 === 1 || x > (spans[j + 1] ?? 0) + 10 || x + w + 10 < e));
+						if (i < 0) {
+							rows.push([]);
+							i = rows.length - 1;
+						}
+						const yy = row + i * 17;
+						if (yy + 17 > headTop - 2) continue;
+						rows[i]?.push(x, x + w);
+						const div = el("div", "ll-name");
+						div.style.transform = `translate(${x}px, ${yy}px)`;
+						div.dataset["id"] = p.id;
+						div.title = p.years === "" ? p.name : `${p.name}, ${p.years}`;
+						div.append(el("span", "n", p.name));
+						if (p.years !== "") div.append(el("span", "y", ` ${p.years}`));
+						parts.push(div);
+						taken.push({
+							x,
+							y: yy,
+							w,
+							h: 17
+						});
+						const bx = sx(p.x);
+						if (bx >= r.x && bx <= W) lines.push(`<path class="head" d="M${Math.min(Math.max(bx, x + 4), x + w - 4)} ${yy + 16} L${bx} ${Math.max(sy(p.top), headTop)}"/>`);
+					}
+					row += Math.max(1, rows.length) * 17;
+				}
+			} else for (const p of visible.filter((q) => q.gen <= 2).sort((a, b) => a.gen - b.gen)) nameOf(p);
+			const face = lv === 1 ? FACE_SMALL : FACE_LARGE;
+			let faces = 0;
+			for (const p of [...visible].filter((q) => q.portrait !== null).sort((a, b) => a.gen - b.gen)) {
+				if (lv === 1 && faces >= 12) break;
+				const pic = p.portrait;
+				if (pic === null) continue;
+				const adult = Math.min(p.from + 30, (p.from + p.to) / 2);
+				const ax = sx(p.x);
+				const ay = Math.min(Math.max(sy(yOfYear(adult)), sy(p.top) + face[1] / 2), sy(p.bottom) - face[1] / 2);
+				const own = bars[visible.indexOf(p)] ?? null;
+				const at = place(ax, ay, face[0], face[1], own);
+				if (at === null) continue;
+				taken.push({
+					x: at.x - 3,
+					y: at.y - 3,
+					w: at.w + 6,
+					h: at.h + 6
+				});
+				const div = el("button", "ll-face");
+				div.type = "button";
+				div.dataset["id"] = p.id;
+				div.setAttribute("aria-label", p.name);
+				div.style.transform = `translate(${at.x}px, ${at.y}px)`;
+				div.append(portraitImg(pic, face[0], face[1]));
+				parts.push(div);
+				lines.push(`<path d="M${ax} ${ay} L${at.x < ax ? at.x + at.w : at.x} ${at.y + at.h / 2}"/>`);
+				faces++;
+			}
+			for (const v of data.voyages) {
+				const ax = sx(v.x);
+				const ay = sy(v.y);
+				if (ax < 0 || ax > W || ay < 0 || ay > H) continue;
+				const title = `Sailed ${v.year}${v.ship === "" ? "" : ` · ${v.ship.replace(/^SS /, "")}`}`;
+				const sub = lv >= 3 && v.route !== "" ? v.route : "";
+				const textW = Math.max(width(title, 12, 600), width(sub, DETAIL_PX, 500)) + 8;
+				const pic = v.picture !== null && (lv >= 2 || faces < 12) ? SHIP : null;
+				if (pic === null && lv < 2) continue;
+				const at = place(ax, ay, Math.max(pic?.[0] ?? 0, textW), (pic?.[1] ?? 0) + 18 + (sub === "" ? 0 : 15), null);
+				if (at === null) continue;
+				taken.push({
+					x: at.x - 3,
+					y: at.y - 3,
+					w: at.w + 6,
+					h: at.h + 6
+				});
+				const div = el("button", "ll-ship");
+				div.type = "button";
+				div.dataset["voyage"] = v.key;
+				div.style.transform = `translate(${at.x}px, ${at.y}px)`;
+				if (v.picture !== null && pic !== null) {
+					const img = el("img", "");
+					img.src = v.picture.file;
+					img.alt = v.ship;
+					img.style.width = `${pic[0]}px`;
+					img.style.height = `${pic[1]}px`;
+					div.append(img);
+				}
+				div.append(el("span", "ll-ship-title", title));
+				if (sub !== "") div.append(el("span", "ll-ship-route", sub));
+				parts.push(div);
+				lines.push(`<path class="ship" d="M${ax} ${ay} L${at.x < ax ? at.x + at.w : at.x} ${at.y + Math.min(at.h / 2, 20)}"/>`);
+			}
+			if (lv >= 2) for (const f of data.places) {
+				const ax = sx(f.x);
+				const ay = sy(f.y);
+				if (ax < r.x || ax > W || ay < r.y || ay > r.y + r.h) continue;
+				const title = f.title;
+				const at = place(ax, ay, Math.max(PLACE[0], Math.min(width(title, 12, 600) + 6, 150)), PLACE[1] + 18, null);
+				if (at === null) continue;
+				taken.push({
+					x: at.x - 3,
+					y: at.y - 3,
+					w: at.w + 6,
+					h: at.h + 6
+				});
+				const div = el("button", "ll-ship ll-place");
+				div.type = "button";
+				div.dataset["place"] = f.key;
+				div.style.transform = `translate(${at.x}px, ${at.y}px)`;
+				const img = el("img", "");
+				img.src = f.picture.file;
+				img.alt = f.picture.title;
+				img.style.width = `${PLACE[0]}px`;
+				img.style.height = `${PLACE[1]}px`;
+				div.append(img, el("span", "ll-ship-title", title));
+				parts.push(div);
+				lines.push(`<path d="M${ax} ${ay} L${at.x < ax ? at.x + Math.min(at.w, PLACE[0]) : at.x} ${at.y + PLACE[1] / 2}"/>`);
+			}
+			{
+				const col = data.column * base() * t.k;
+				const rest = [...visible].filter((q) => q.gen > 2 && (lv >= 2 || col >= 4)).sort((a, b) => a.gen - b.gen || b.to - b.from - (a.to - a.from));
+				for (const p of rest.slice(0, 700)) nameOf(p);
+			}
+			over.replaceChildren(...parts, leaders);
+			leaders.setAttribute("viewBox", `0 0 ${W} ${H}`);
+			leaders.innerHTML = lines.join("");
+			drawAxis(r);
+			drawMini(r);
+			drawRail(r, visible);
+		};
+		const drawAxis = (r) => {
+			if (!axis) return;
+			const perYear = data.yearUnit * base() * t.k;
+			const step = [
+				1,
+				2,
+				5,
+				10,
+				25,
+				50,
+				100,
+				200
+			].find((s) => s * perYear >= 44) ?? 200;
+			const lo = Math.max(yearAt(r.y + r.h), data.bottom - step);
+			const hi = Math.min(data.top, yearAt(r.y));
+			const top = axis.offsetTop;
+			const out = [];
+			for (let yr = Math.ceil(lo / step) * step; yr <= hi; yr += step) {
+				const tick = el("div", "ll-tick", String(yr));
+				tick.style.transform = `translateY(${sy(yOfYear(yr)) - top}px)`;
+				out.push(tick);
+			}
+			axis.replaceChildren(...out);
+		};
+		const miniParts = [];
+		const miniWindow = el("div", "ll-mini-window");
+		const miniSpan = () => data.top - data.bottom;
+		const buildMini = () => {
+			if (!mini) return;
+			const lanes = [];
+			for (const e of data.eras) {
+				const seg = el("button", `ll-mini-seg ${e.kind}`);
+				seg.type = "button";
+				seg.dataset["era"] = e.key;
+				seg.title = `${e.title}, ${e.from === e.to ? e.from : `${e.from}–${e.to}`}`;
+				seg.setAttribute("aria-label", seg.title);
+				let lane = lanes.findIndex((end) => end < e.from);
+				if (lane < 0) lane = lanes.length;
+				lanes[lane] = e.to;
+				const label = e.kind === "era" ? el("span", "ll-mini-label", shortTitle(e.title)) : null;
+				if (label !== null) label.dataset["era"] = e.key;
+				miniParts.push({
+					era: e,
+					seg,
+					label,
+					lane: Math.min(lane, 2)
+				});
+			}
+			mini.replaceChildren(miniWindow, ...miniParts.flatMap((m) => m.label === null ? [m.seg] : [m.seg, m.label]));
+			const go = (clientX, clientY) => {
+				const box = mini.getBoundingClientRect();
+				const f = phone() ? (clientX - box.left) / box.width : 1 - (clientY - box.top) / box.height;
+				const year = data.bottom + Math.min(1, Math.max(0, f)) * miniSpan();
+				const r = inset();
+				const midX = (r.x + r.w / 2 - t.x) / (t.k * base());
+				centre(midX, yOfYear(year), t.k);
+			};
+			let dragging = false;
+			mini.addEventListener("pointerdown", (e) => {
+				dragging = true;
+				mini.setPointerCapture(e.pointerId);
+				go(e.clientX, e.clientY);
+			});
+			mini.addEventListener("pointermove", (e) => {
+				if (dragging) go(e.clientX, e.clientY);
+			});
+			mini.addEventListener("pointerup", () => dragging = false);
+		};
+		const drawMini = (r) => {
+			if (!mini) return;
+			const horizontal = phone();
+			const length = horizontal ? mini.clientWidth : mini.clientHeight;
+			const pos = (year) => (year - data.bottom) / miniSpan() * length;
+			let last = -1e400;
+			const sorted = [...miniParts].sort((a, b) => a.era.from - b.era.from);
+			for (const m of sorted) {
+				const a = pos(m.era.from);
+				const len = Math.max(pos(m.era.to + 1) - a, 3);
+				if (horizontal) m.seg.style.cssText = `left:${a}px;width:${Math.max(len, 5)}px;top:${4 + m.lane * 8}px;height:7px`;
+				else m.seg.style.cssText = `bottom:${a}px;height:${len}px;left:${4 + m.lane * 7}px;width:5px`;
+				if (m.label === null) continue;
+				if (horizontal) {
+					const w = width(m.label.textContent ?? "", 11, 600);
+					const x = Math.min(a, length - w - 2);
+					const shown = x > last + 6 && x + w < length;
+					m.label.style.cssText = `left:${x}px;top:${m.lane > 0 ? 26 : 26}px;${shown ? "" : "display:none"}`;
+					if (shown) last = x + w;
+				} else {
+					const yy = length - a - len / 2 - 6;
+					const shown = Math.abs(yy - last) > 14;
+					m.label.style.cssText = `left:26px;top:${Math.max(0, yy)}px;max-width:62px;overflow:hidden;text-overflow:ellipsis;${shown ? "" : "display:none"}`;
+					if (shown) last = yy;
+				}
+			}
+			const lo = Math.max(data.bottom, yearAt(r.y + r.h));
+			const hi = Math.min(data.top, yearAt(r.y));
+			const a = pos(lo);
+			const b = Math.max(pos(hi), a + 4);
+			miniWindow.style.cssText = horizontal ? `left:${a}px;width:${b - a}px;top:1px;bottom:1px` : `bottom:${a}px;height:${b - a}px;left:1px;right:1px`;
+		};
+		const drawRail = (r, visible) => {
+			if (!railList) return;
+			const lo = yearAt(r.y + r.h);
+			const hi = yearAt(r.y);
+			const ids = new Set(visible.map((p) => p.id));
+			const items = data.eras.filter((e) => e.to >= lo && e.from <= hi && e.people.some((id) => ids.has(id))).map((e) => {
+				const li = el("li", e.key === highlighted ? "on" : "");
+				const b = el("button", "");
+				b.type = "button";
+				b.dataset["era"] = e.key;
+				b.append(el("span", "yrs", e.from === e.to ? String(e.from) : `${e.from}–${e.to}`), el("span", "t", e.title));
+				if (e.note !== "") b.append(el("span", "note", e.note));
+				li.append(b);
+				return li;
+			});
+			if (items.length === 0) items.push(el("li", "none", "Nothing from the history list in these years."));
+			railList.replaceChildren(...items);
+		};
+		const highlight = (key) => {
+			highlighted = highlighted === key ? null : key;
+			for (const e of svg.querySelectorAll("[data-era]")) e.classList.toggle("hl", e.dataset["era"] === highlighted);
+			for (const m of miniParts) m.seg.classList.toggle("hl", m.era.key === highlighted);
+			schedule();
+		};
+		const showCard = (content, x, y) => {
+			if (!card) return;
+			const close = el("button", "ll-card-close", "×");
+			close.type = "button";
+			close.setAttribute("aria-label", "Close");
+			close.addEventListener("click", () => hideCard());
+			card.replaceChildren(close, ...content);
+			card.hidden = false;
+			const w = card.offsetWidth;
+			const h = card.offsetHeight;
+			card.style.left = `${Math.min(Math.max(8, x + 12), frame.clientWidth - w - 8)}px`;
+			card.style.top = `${Math.min(Math.max(8, y + 12), frame.clientHeight - h - 8)}px`;
+		};
+		const hideCard = () => {
+			if (card) card.hidden = true;
+			if (focus !== null) {
+				focus = null;
+				saveHashSoon();
 			}
 		};
-		const update = () => {
-			const px = base() * k;
-			const byZoom = detailSize * px >= READABLE ? 3 : nameSize * px >= READABLE ? 2 : 1;
-			svg.dataset["lod"] = String(Math.max(chosen, byZoom));
-			svg.style.setProperty("--ll-px", String(px));
-			if (labelSize * px >= READABLE) svg.dataset["zoomed"] = "";
-			else delete svg.dataset["zoomed"];
-			for (const b of buttons) b.setAttribute("aria-pressed", String(Number(b.dataset["level"]) === chosen));
-			if (pending === 0) pending = requestAnimationFrame(declutter);
+		const copyLink = () => {
+			const b = el("button", "ll-link", "Copy link to this view");
+			b.type = "button";
+			b.addEventListener("click", () => {
+				navigator.clipboard?.writeText(location.href).then(() => b.textContent = "Link copied", () => b.textContent = location.href);
+			});
+			return b;
 		};
-		const behaviour = zoom_default().scaleExtent([1, 60]).on("zoom", (event) => {
-			k = event.transform.k;
-			view.setAttribute("transform", event.transform.toString());
-			update();
+		const personCard = (p, x, y, note) => {
+			focus = p.id;
+			saveHashSoon();
+			const parts = [];
+			if (note !== void 0) parts.push(el("p", "ll-card-note", note));
+			parts.push(el("h3", "", p.name));
+			const line = [p.years, p.place].filter((s) => s !== "").join(", ");
+			if (line !== "") parts.push(el("p", "", line));
+			if (p.detail !== "") parts.push(el("p", "muted", p.detail));
+			for (const a of p.again) {
+				const b = el("button", "ll-go", `${a.rel === "father" ? "Father" : "Mother"}: ${a.name}, who is also an ancestor by another line, is drawn there. Show →`);
+				b.type = "button";
+				b.addEventListener("click", () => {
+					const q = byId.get(a.id);
+					if (q) {
+						centre(q.x, (q.top + q.bottom) / 2, Math.max(t.k, 4));
+						personCard(q, frame.clientWidth / 2, frame.clientHeight / 2);
+					}
+				});
+				parts.push(b);
+			}
+			if (p.page !== "") {
+				const a = el("a", "ll-open", `Open ${p.name.split(" ")[0] ?? ""}'s page →`);
+				a.href = p.page;
+				parts.push(a);
+			}
+			parts.push(copyLink());
+			showCard(parts, x, y);
+		};
+		const LINK_WORDS = {
+			proven: "a record names this parent",
+			supported: "several records agree, though none names this parent outright",
+			traditional: "family tradition or a published genealogy gives this parent; no record has been found",
+			open: "this parent is not yet settled"
+		};
+		const voyageCard = (v, x, y) => {
+			const parts = [el("h3", "", `Sailed ${v.year}${v.ship === "" ? "" : ` on the ${v.ship.replace(/^SS /, "").replace(/\s*\(\d{4}\)$/, "")}`}`)];
+			if (v.route !== "") parts.push(el("p", "", v.route));
+			parts.push(el("p", "", v.names));
+			if (v.note !== "") parts.push(el("p", "muted", v.note));
+			if (v.picture !== null) {
+				const img = el("img", "ll-card-img");
+				img.src = v.picture.file;
+				img.alt = v.ship;
+				parts.push(img);
+				const credit = el("a", "muted", v.picture.credit);
+				credit.href = v.picture.link;
+				parts.push(credit);
+			} else if (v.ship !== "") parts.push(el("p", "muted", "No picture of this ship has been found."));
+			parts.push(el("p", "muted", "The bar's colour changes at the voyage, from the old country's to the new one's."));
+			showCard(parts, x, y);
+		};
+		const placeCard = (f, x, y) => {
+			const who = byId.get(f.person);
+			const img = el("img", "ll-card-img");
+			img.src = f.picture.file;
+			img.alt = f.picture.title;
+			const credit = el("a", "muted", f.picture.credit);
+			credit.href = f.picture.link;
+			const parts = [
+				el("h3", "", f.title),
+				el("p", "", f.note),
+				img,
+				el("p", "muted", f.picture.title),
+				credit
+			];
+			if (who !== void 0 && who.page !== "") {
+				const a = el("a", "ll-open", `Open ${who.name.split(" ")[0] ?? ""}'s page →`);
+				a.href = who.page;
+				parts.push(a);
+			}
+			showCard(parts, x, y);
+		};
+		const eraCard = (e, x, y) => {
+			showCard([
+				el("h3", "", e.title),
+				el("p", "", e.from === e.to ? String(e.from) : `${e.from} to ${e.to}`),
+				el("p", "", e.note),
+				el("p", "muted", `The tint covers the ${e.people.length} ancestors alive then in the places it reached.`)
+			], x, y);
+		};
+		frame.addEventListener("click", (event) => {
+			const target = event.target;
+			const rect = frame.getBoundingClientRect();
+			const x = event.clientX - rect.left;
+			const y = event.clientY - rect.top;
+			const withData = target.closest("[data-id],[data-voyage],[data-place],[data-era],[data-child]");
+			if (withData === null) {
+				hideCard();
+				return;
+			}
+			const d = withData.dataset;
+			if (d["voyage"] !== void 0) {
+				const v = data.voyages.find((q) => q.key === d["voyage"]);
+				if (v) voyageCard(v, x, y);
+				return;
+			}
+			if (d["place"] !== void 0) {
+				const f = data.places.find((q) => q.key === d["place"]);
+				if (f) placeCard(f, x, y);
+				return;
+			}
+			if (d["child"] !== void 0) {
+				const child = byId.get(d["child"]);
+				const parent = byId.get(d["parent"] ?? "");
+				if (child && parent) showCard([el("h3", "", `${parent.name} → ${child.name}`), el("p", "", `A line joins a parent to their child's bar in the year the child was born. Here ${LINK_WORDS[d["label"] ?? "open"] ?? ""}.`)], x, y);
+				return;
+			}
+			if (d["era"] !== void 0) {
+				const e = data.eras.find((q) => q.key === d["era"]);
+				if (e) eraCard(e, x, y);
+				return;
+			}
+			const p = byId.get(d["id"] ?? "");
+			if (!p) return;
+			const est = target.closest("[data-est]")?.dataset["est"];
+			const moment = withData.dataset["moment"];
+			if (est !== void 0) personCard(p, x, y, `Faded end: the ${est === "from" ? "birth" : "death"} year is estimated.`);
+			else if (moment !== void 0) personCard(p, x, y, `${moment === "military" ? "Military service" : "Land"}, ${withData.dataset["year"] ?? ""}.`);
+			else personCard(p, x, y);
 		});
-		const selection = select_default(svg);
-		selection.call(behaviour);
-		for (const b of buttons) b.addEventListener("click", () => {
+		rail?.addEventListener("click", (event) => {
+			const key = event.target.closest("[data-era]")?.dataset["era"];
+			if (key !== void 0) highlight(key);
+			const toggle = event.target.closest(".ll-rail-toggle");
+			if (toggle) {
+				rail.classList.toggle("closed");
+				toggle.setAttribute("aria-expanded", String(!rail.classList.contains("closed")));
+				schedule();
+			}
+		});
+		mini?.addEventListener("click", (event) => {
+			const key = event.target.closest("[data-era]")?.dataset["era"];
+			if (key !== void 0) highlight(key);
+		});
+		for (const b of document.querySelectorAll("[data-level]")) b.addEventListener("click", () => {
 			const v = Number(b.dataset["level"]);
 			if (!isLevel(v)) return;
 			chosen = v;
-			save(v);
-			update();
+			saveLevel(v);
+			saveHashSoon();
+			schedule();
 		});
-		document.querySelector(".ll-controls [data-fit]")?.addEventListener("click", () => {
-			selection.call(behaviour.transform, identity);
+		document.querySelector("[data-fit]")?.addEventListener("click", fit);
+		document.querySelector("[data-home]")?.addEventListener("click", home);
+		document.querySelector("[data-menu]")?.addEventListener("click", () => document.body.classList.toggle("show-header"));
+		const key = document.querySelector(".ll-key");
+		document.querySelector("[data-key]")?.addEventListener("click", () => key?.showModal());
+		key?.querySelector("[data-close]")?.addEventListener("click", () => key.close());
+		const full = document.querySelector("[data-full]");
+		if (full) {
+			if (typeof document.documentElement.requestFullscreen !== "function") full.hidden = true;
+			full.addEventListener("click", () => {
+				if (document.fullscreenElement) document.exitFullscreen().catch(() => void 0);
+				else document.documentElement.requestFullscreen().catch(() => full.hidden = true);
+			});
+		}
+		window.addEventListener("hashchange", () => {
+			applyHash();
 		});
-		let moved = false;
-		svg.addEventListener("pointerdown", () => moved = false);
-		svg.addEventListener("pointermove", (e) => {
-			if (e.buttons) moved = true;
-		});
-		svg.addEventListener("click", (e) => {
-			if (moved) e.preventDefault();
-		}, true);
-		update();
+		window.addEventListener("resize", schedule);
+		buildMini();
+		if (!applyHash()) home();
+		schedule();
+	}
+	/** The box of a portrait to show, in image pixels, at 3:4 around the head. */
+	function cropBox(p) {
+		const aspect = .75;
+		const c = p.crop;
+		let x = c === null ? 0 : c.x / 1e3 * p.width;
+		let y = c === null ? 0 : c.y / 1e3 * p.height;
+		let w = c === null ? p.width : c.w / 1e3 * p.width;
+		let h = c === null ? p.height : c.h / 1e3 * p.height;
+		const mx = x + w / 2;
+		const my = y + h / 2;
+		if (w / h > aspect) h = w / aspect;
+		else w = h * aspect;
+		if (w > p.width) {
+			w = p.width;
+			h = w / aspect;
+		}
+		if (h > p.height) {
+			h = p.height;
+			w = h * aspect;
+		}
+		x = Math.min(Math.max(mx - w / 2, 0), p.width - w);
+		y = c === null ? 0 : Math.min(Math.max(my - h / 2, 0), p.height - h);
+		return {
+			x,
+			y,
+			w,
+			h
+		};
+	}
+	/** A few words for the world timeline. */
+	function shortTitle(title) {
+		return title.replace(/^American /, "").replace(/ to New England$/, "").replace(/ to America$/, "").replace(/^First World War$/, "WWI").replace(/^Second World War$/, "WWII").replace(/'s constitution$/, " 1814");
 	}
 	start();
 })();

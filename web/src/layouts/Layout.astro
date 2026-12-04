@@ -11,9 +11,11 @@ interface Props {
   description: string;
   /** Living people's pages stay out of search engines. */
   noindex?: boolean;
+  /** A full-screen page (the lifelines chart): the header folds away behind a menu button. */
+  app?: boolean;
 }
 
-const { path, title, description, noindex = false } = Astro.props;
+const { path, title, description, noindex = false, app = false } = Astro.props;
 const root = rootFor(path);
 const site = data.site;
 const url = `${site.url}${path}`;
@@ -27,7 +29,7 @@ const tag = (start: string, value: string): string => `${start}="${escapeHtml(va
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content={app ? "width=device-width, initial-scale=1, viewport-fit=cover" : "width=device-width, initial-scale=1"}>
   <title>{title} · {site.title}</title>
   <Fragment set:html={tag('<meta name="description" content', description)} />
   <link rel="icon" href="data:,">
@@ -41,7 +43,7 @@ const tag = (start: string, value: string): string => `${start}="${escapeHtml(va
   <Fragment set:html={tag('<meta property="og:title" content', title)} />
   <Fragment set:html={tag('<meta property="og:description" content', description)} />
 </head>
-<body>
+<body class={app ? "app" : undefined}>
 <Fragment set:html={header} />
 <main>
 <Fragment set:html={body} />

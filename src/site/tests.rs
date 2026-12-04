@@ -107,6 +107,7 @@ fn export_with(
         geo: &[],
         land: None,
         history: None,
+        photos: &BTreeMap::new(),
     };
     export(&records, &tree, &opts, info())
 }
@@ -707,5 +708,17 @@ fn a_history_file_is_read_with_its_defaults_and_refuses_unknown_keys() {
     expect_that!(h.eras[0].note, eq(""));
     expect_that!(h.posters[0].level, eq(view::lifelines::Detail::People));
     let bad = serde_json::from_str::<view::lifelines::History>(r#"{"era":[]}"#);
+    expect_that!(bad.is_err(), eq(true));
+}
+
+#[gtest]
+fn a_portrait_note_gives_a_box_per_person_in_a_group_and_refuses_unknown_keys() {
+    let n: view::lifelines::PortraitNote =
+        serde_json::from_str(r#"{"kind":"group","people":{"@I7@":[0.1,0.0,0.4,0.3]}}"#).unwrap();
+    expect_that!(n.kind, eq(view::lifelines::PictureKind::Group));
+    expect_that!(n.crop, none());
+    expect_that!(n.people.get("@I7@"), some(eq(&[0.1, 0.0, 0.4, 0.3])));
+    let bad =
+        serde_json::from_str::<view::lifelines::PortraitNote>(r#"{"kind":"face","box":[0,0,1,1]}"#);
     expect_that!(bad.is_err(), eq(true));
 }

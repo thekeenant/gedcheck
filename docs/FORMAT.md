@@ -8,7 +8,8 @@ family.toml            what differs between families (below)
 data/tree.ged          the master tree, GEDCOM 7 (docs/GEDCOM.md)
 data/geo.tsv           coordinates for places the tree gives none for (optional, `gedcheck geocode`)
 data/land.json         land parcels for the map (optional, `gedcheck land`)
-data/eras.json         eras, events and poster sizes for the lifelines chart (optional, below)
+data/eras.json         eras, events, family places and poster sizes for the lifelines chart (optional)
+data/portraits.json    what each portrait shows and where the face is (optional, below)
 records/<folder>/      one folder per source: its images, transcription.md, translation.md
 records/index.csv      one row per image: path, source, sha256, date, who saved it, link,
                        licence, publishable, credit
@@ -56,6 +57,14 @@ any image of the event's source kept under `records/ships/` (a row in `records/i
 other record image), so the chart shows the ship only when the records tie that picture to that
 voyage.
 
+The page fills the screen. The family is the centre of it: names, faces, ships and places are
+written over the chart at a readable size and only where they fit, and more appear as the reader
+zooms in. Pinned beside the chart are the year axis, a timeline of the eras from the earliest
+ancestor to today (tap it to go to those years), and a list of what was happening in the years in
+view. Tapping anything explains it; the address keeps the view, so a link opens where it was
+copied. The three detail levels (Overview, People, Full) are a choice on the page and rise as the
+reader zooms in.
+
 `data/eras.json` adds the history behind the lives. Every key is optional; unknown keys are
 refused.
 
@@ -63,16 +72,16 @@ refused.
 {
   "eras": [
     { "from": 1861, "to": 1865, "title": "American Civil War",
-      "note": "One sentence, shown at Full detail.",
+      "note": "One sentence for the list of what was happening.",
       "places": ["United States"],
-      "image": { "file": "lifelines/civil-war.jpg", "credit": "Photographer, 1862. Public domain",
-                 "link": "https://commons.wikimedia.org/wiki/File:...", "title": "What it shows" },
-      "candidates": [ { "file": "...", "credit": "...", "link": "...", "title": "..." } ],
       "sources": ["Title of the work the dates come from, URL"] }
   ],
   "events": [ { "from": 1862, "to": 1862, "title": "Homestead Act", "places": ["United States"] } ],
-  "family": [ { "person": "@I12@", "year": 1903, "title": "Bought the farm",
-                "note": "...", "image": null, "source": "research/people/i12.md" } ],
+  "family": [ { "person": "@I12@", "year": 1903, "title": "Their farm",
+                "note": "One sentence for the card.",
+                "image": { "file": "lifelines/places/farm.jpg", "credit": "Photographer, 1910. Public domain",
+                           "link": "https://commons.wikimedia.org/wiki/File:...", "title": "What it shows" },
+                "candidates": [], "source": "@S3@" } ],
   "ships": [ { "source": "@SR2@", "ship": "SS Example Star (1880)",
                "evidence": "Builder, launch year and owner that match the voyage",
                "candidates": [] } ],
@@ -80,26 +89,58 @@ refused.
 }
 ```
 
-- An era is drawn as a band over the ancestors it reached: alive while it lasted and living in one
-  of its `places` (a country, region or place name, matched against their birth, death and voyage
-  places). An era that reached nobody is left out, so a short list of large eras is enough.
-- An event is marked on each bar it reached and titled in the right margin.
-- `family` adds a moment the tree has no event for; `source` says where it comes from.
-- `candidates` and `ships` hold other pictures to choose from; the chart shows only `image` and the
-  ship pictures in the records index.
+- An era is a faint tint over the ancestors it reached: alive while it lasted and living in one of
+  its `places` (a country, region or place name, matched against their birth, death and voyage
+  places). An era that reached nobody is left out, so a short list of large eras is enough. On the
+  page it is listed beside the chart while its years are in view; a poster titles it in the left
+  margin.
+- An event is marked on each bar it reached, listed with the eras on the page, and titled in a
+  poster's right margin.
+- Eras and events take no pictures: the chart shows only the family's own. (`image` and
+  `candidates` are accepted on them and not drawn.)
+- `family` adds a place or thing tied to one ancestor by the research: the farm, the church named
+  in their record, their store, their unit. `source` says where the tie comes from. It is drawn
+  beside the ancestor's bar in its `year` with its `image`; one with `"image": null` is a choice
+  still to be made and is not drawn. `candidates` holds other pictures to choose from.
 - Image files are paths from the site root; keep them in the family's `site/` folder (for example
-  `site/lifelines/`) with a credit and licence for each.
+  `site/lifelines/places/`) with a credit and licence for each, or use a record image's path.
 - `posters` lists the poster files to make, `lifelines-poster-<level>-<width>cm.svg`. Levels are
-  `overview` (eras, family lines, voyages), `people` (names, years, portraits, ships) and `full`
-  (places, occupations, notes and every event). Text is sized for the printed width, at least 9 pt
-  for names and 6 pt for details, and a poster leaves out the oldest generations that would not
-  fit at that size. With no `posters`, a People poster 60 cm wide and a Full one 120 cm wide are
-  made. To print one, open it in a browser and print to PDF with the paper size set to the
-  poster's (the SVG gives its size in centimetres), or give the SVG to a print shop.
+  `overview` (eras, family lines, voyages, faces), `people` (names, years, portraits, ships,
+  places) and `full` (birth and death places, occupations, notes and every event). Text is sized
+  for the printed width, at least 9 pt for names and 6 pt for details, and a poster leaves out the
+  oldest generations that would not fit at that size. With no `posters`, a People poster 60 cm
+  wide and a Full one 120 cm wide are made. To print one, open it in a browser and print to PDF
+  with the paper size set to the poster's (the SVG gives its size in centimetres), or give the SVG
+  to a print shop.
 
 The site nav links it: `site/partials/header.html` needs
 `<a href="{root}lifelines.html">Lifelines</a>` after the Chart link (as in `tools/template/`), or
 the build stops.
+
+## data/portraits.json: faces on the lifelines chart
+
+A person's portrait (their record image marked as one) shows on the chart cut to head and
+shoulders at 3:4. With no note the cut is taken from the top of the picture. `data/portraits.json`
+says what each picture shows and where the person is, by the image's path in `records/index.csv`:
+
+```json
+{
+  "records/yearbook-1941/portrait.png": { "kind": "face", "crop": [0.12, 0.02, 0.76, 0.8] },
+  "records/anniversary-1971/photo.png": {
+    "kind": "group",
+    "people": { "@I7@": [0.03, 0.03, 0.39, 0.27], "@I8@": [0.45, 0.0, 0.4, 0.27] }
+  },
+  "records/grave-1903/photo.png": { "kind": "object" }
+}
+```
+
+- `kind` is `face` (a head and shoulders), `person` (a whole figure), `group` (several people) or
+  `object` (a stone, a document). An object is not shown as a face, nor is a group without a box
+  for that person.
+- `crop` is the box around the head, `[x, y, width, height]` as fractions of the picture; the
+  chart widens it to 3:4 around its centre. `people` gives each person in a group their own box,
+  by their id.
+- A path that is nobody's portrait is refused, so the file stays in step with the tree.
 
 ## Building the site
 

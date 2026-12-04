@@ -67,6 +67,8 @@ pub struct Options<'a> {
     pub land: Option<&'a crate::land::Land>,
     /// `data/eras.json`, the eras and events behind the lifelines chart.
     pub history: Option<&'a view::lifelines::History>,
+    /// Each photograph's size and `data/portraits.json` note, by its path in the records index.
+    pub photos: &'a BTreeMap<String, view::lifelines::PhotoInfo>,
 }
 
 /// What every page builder needs to look up.
@@ -747,7 +749,7 @@ pub fn export(
         ),
         people_data: browse::people(&site),
         searches,
-        lifelines: lifelines::data(&site, opts.year, opts.history, &source_pages),
+        lifelines: lifelines::data(&site, opts.year, opts.history, opts.photos, &source_pages),
     })
 }
 
