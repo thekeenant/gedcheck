@@ -64,7 +64,7 @@ const countries = drawn.web?.countries ?? [];
     <button type="button" class="ll-btn ll-icon" data-zoom="in" aria-label="Zoom in">+</button>
     <button type="button" class="ll-btn" data-mode title="What zooming stretches: both, time or width" aria-label="Zoom stretches: both">↕↔ both</button>
     <button type="button" class="ll-btn" data-home title="Back to the nearest generations">Start</button>
-    <button type="button" class="ll-btn" data-fit title="Show the whole chart">Fit</button>
+    <button type="button" class="ll-btn" data-fit title="Show everyone the filter shows">Show all</button>
     <button type="button" class="ll-btn" data-key>How to read this</button>
     <button type="button" class="ll-btn ll-icon" data-full title="Full screen" aria-label="Full screen"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5V1h4M11 1h4v4M15 11v4h-4M5 15H1v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
   </div>
@@ -103,7 +103,7 @@ const countries = drawn.web?.countries ?? [];
   <p>The faint tints across the bars are eras, over the ancestors they reached; a thin red line at a year is an event, drawn across everyone it reached; the timeline at the edge shows every era (a bar) and single event (a tick) from the earliest ancestor to today, with a box round the years in view. Tap an era or event, there or in the list of what was happening, to go to it and light up the people it touched.</p>
   <p>Family lines are where a surname passed from father to child. The names along the top are the lines in view; zoomed out, a line's people share one label such as "Example line · 23 people". Tap either to see the whole line.</p>
   <p>The button beside the title chooses which ancestors to show by how their links are supported. Supported only shows ancestors linked to you entirely by records. Each step up allows one more link that rests on compiled trees or tradition. "+N" below a bar counts the ancestors hidden beyond a link; tap it to allow that link.</p>
-  <p>Pinch or scroll to zoom. The ↕↔ button switches zooming to stretch only time (↕) or only width (↔): stretch time to spread a crowded century, or width to fit more names side by side. On a computer, Shift with the wheel stretches time and Alt with the wheel stretches width. Start and Fit put the proportions back.</p>
+  <p>Pinch or scroll to zoom. The ↕↔ button switches zooming to stretch only time (↕) or only width (↔): stretch time to spread a crowded century, or width to fit more names side by side. On a computer, Shift with the wheel stretches time and Alt with the wheel stretches width. Start and Show all put the proportions back; Show all fits everyone the filter shows.</p>
   <p>Pictures grow as you zoom in; tap one to see the whole picture.</p>
   <p>Zoom in to see more names, faces and places. Tap anything for what it is. The address keeps the view, so a link opens where you are.</p>
   <h3>Posters</h3>
@@ -121,7 +121,7 @@ body.app>footer{display:none}
 body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex}
 .ll-app{flex:1;display:flex;flex-direction:column;min-height:0;--ll-ui-bg:var(--bg,#fff);--ll-ui-text:var(--text,#202122);--ll-ui-rule:var(--rule,#a2a9b1);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-ui-text);background:var(--ll-ui-bg)}
 .ll-top{display:flex;align-items:center;gap:.5rem;padding:max(.35rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) .35rem max(.6rem,env(safe-area-inset-left));border-bottom:1px solid var(--ll-ui-rule)}
-.ll-top h1{font-size:1.05rem;margin:0;flex:1;font-family:inherit;border:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ll-top h1{font-size:1.05rem;margin:0;flex:1;min-width:0;font-family:inherit;border:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ll-top h1 span{font-weight:400;font-size:.85rem}
 .ll-btn{font:inherit;font-size:.9rem;font-weight:500;min-height:34px;padding:.25em .75em;border:1px solid var(--ll-ui-rule);background:var(--ll-ui-bg);color:var(--ll-ui-text);border-radius:8px;cursor:pointer}
 .ll-icon{display:inline-flex;align-items:center;justify-content:center}
@@ -259,6 +259,13 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
   .ll-tools{bottom:calc(140px + env(safe-area-inset-bottom));flex-wrap:wrap;justify-content:flex-end;left:44px}
   .ll-top h1 span{display:none}
   .ll-btn{padding:.2em .55em}
+  .ll-top{gap:.3rem}
+  .ll-top .ll-btn{font-size:14px}
+  .ll-filter-btn{margin-right:0}
+}
+@media (max-width:420px){
+  .ll-top h1{display:none}
+  .ll-filter-btn{margin-left:auto}
 }
 `} />
 <script is:inline src="assets/lifelines.js"></script>

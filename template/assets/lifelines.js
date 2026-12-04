@@ -4589,6 +4589,29 @@
 		}
 		return `<g class="lines lod-1">${out.join("")}</g>`;
 	}
+	// src/lib/lifelines/zoom.ts
+	/**
+	* The smallest zoom. `unit` is screen pixels per drawing unit at zoom 1; `ax` and `ay` stretch
+	* width and time. Never above 1, so the page's own fit is always reachable.
+	*/
+	function minZoom(view, drawing, unit, ax, ay) {
+		const fit = Math.min(view.w / (unit * drawing.w * ax), view.h / (unit * drawing.h * ay));
+		return Math.min(1, fit * .9);
+	}
+	/**
+	* The view that shows the whole drawing in the part of the screen `room` (x, y, w, h), centred,
+	* with `margin` pixels clear on every side. No stretch: fitting resets it.
+	*/
+	function fitAll(room, drawing, unit, margin = 12) {
+		const w = Math.max(1, room.w - margin * 2);
+		const h = Math.max(1, room.h - margin * 2);
+		const k = Math.min(w / (unit * drawing.w), h / (unit * drawing.h));
+		return {
+			k,
+			x: room.x + (room.w - k * unit * drawing.w) / 2,
+			y: room.y + (room.h - k * unit * drawing.h) / 2
+		};
+	}
 	// src/scripts/lifelines.ts
 	var isLevel = (v) => v === 1 || v === 2 || v === 3;
 	var LEVEL_NAMES = {
@@ -4657,6 +4680,7 @@
 		let focus = null;
 		const tapped = /* @__PURE__ */ new Set();
 		let movingTimer = 0;
+		let moved = false;
 		let highlighted = null;
 		let lineOn = null;
 		let ax = 1;
@@ -4691,7 +4715,19 @@
 		const dx = (screenX) => (screenX - t.x) / (t.k * ax * base());
 		const yearAt = (screenY) => data.top - ((screenY - t.y) / (t.k * ay * base()) - data.chartTop) / data.yearUnit;
 		const yOfYear = (year) => data.chartTop + (data.top - year) * data.yearUnit;
+		/** Zoomed all the way out, the whole chart fits the view, whatever the stretch. */
+		const lowestZoom = () => {
+			const r = inset();
+			return minZoom({
+				w: r.w,
+				h: r.h
+			}, {
+				w: data.width,
+				h: data.height
+			}, base(), ax, ay);
+		};
 		const paint = () => {
+			behaviour.scaleExtent([lowestZoom(), 400]);
 			view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
 			schedule();
 			saveHashSoon();
@@ -4719,11 +4755,12 @@
 			select_default(frame).property("__zoom", t);
 			paint();
 		};
-		const behaviour = zoom_default().scaleExtent([.6, 400]).filter((e) => {
+		const behaviour = zoom_default().scaleExtent([.05, 400]).filter((e) => {
 			if (e instanceof WheelEvent && (e.shiftKey || e.altKey)) return false;
 			return (!(e instanceof MouseEvent) || e.button === 0) && !(e instanceof MouseEvent && e.ctrlKey && e.type !== "wheel");
 		}).on("zoom", (event) => {
 			const next = event.transform;
+			if (event.sourceEvent !== null) moved = true;
 			frame.classList.add("moving");
 			window.clearTimeout(movingTimer);
 			movingTimer = window.setTimeout(() => frame.classList.remove("moving"), 300);
@@ -4749,6 +4786,7 @@
 		/** Moves the view to `target`, gliding over 600 ms unless motion is reduced. */
 		let flight = 0;
 		const glide = (target, toAx = ax, toAy = ay, then) => {
+			moved = true;
 			cancelAnimationFrame(flight);
 			if (reduced) {
 				ax = toAx;
@@ -4789,18 +4827,23 @@
 			if (deeper.length === 0) return fit();
 			const lowest = Math.max(...deeper.map((p) => p.bottom), data.chartTop + 40);
 			const r = inset();
-			const k = Math.max(.6, Math.min((r.h - HEADER - 8) / (base() * (lowest + 10 - data.chartTop)), 400));
+			const k = Math.max(lowestZoom(), Math.min((r.h - HEADER - 8) / (base() * (lowest + 10 - data.chartTop)), 400));
 			const centreX = byId.get(data.root)?.x ?? data.width / 2;
 			ax = 1;
 			ay = 1;
 			selection.call(behaviour.transform, identity$2.translate(r.x + r.w / 2 - k * base() * centreX, r.y + HEADER + 6 - k * base() * data.chartTop).scale(k));
 		};
+		/** Everyone the filter shows, top to bottom and side to side, with a small margin. */
 		const fit = () => {
 			const r = inset();
-			const k = Math.min(r.w / (base() * data.width), r.h / (base() * data.height));
 			ax = 1;
 			ay = 1;
-			selection.call(behaviour.transform, identity$2.translate(r.x, r.y).scale(k));
+			const v = fitAll(r, {
+				w: data.width,
+				h: data.height
+			}, base(), phone() ? 8 : 16);
+			behaviour.scaleExtent([Math.min(lowestZoom(), v.k), 400]);
+			selection.call(behaviour.transform, identity$2.translate(v.x, v.y).scale(v.k));
 		};
 		let hashTimer = 0;
 		const saveHashSoon = () => {
@@ -4830,7 +4873,7 @@
 			const lod = params.get("lod");
 			const level = Object.entries(LEVEL_NAMES).find(([, name]) => name === lod)?.[0] ?? "";
 			if (isLevel(Number(level))) chosen = Number(level);
-			const z = num("z", .6, 400);
+			const z = num("z", .01, 400);
 			ax = num("sx", .05, 20) ?? 1;
 			ay = num("sy", .05, 20) ?? 1;
 			clampAspect();
@@ -5600,12 +5643,12 @@
 			const years = Math.max(e.to - e.from + 1, 12);
 			const kYears = r.h * .6 / (base() * data.yearUnit * years * ay);
 			const kRead = 14 / (data.column * base() * ax);
-			const k = Math.min(400, Math.max(.6, Math.min(kYears, Math.max(kRead, kYears * .25))));
+			const k = Math.min(400, Math.max(lowestZoom(), Math.min(kYears, Math.max(kRead, kYears * .25))));
 			glide(centred(midX, yOfYear((e.from + e.to + 1) / 2), Math.max(k, kRead)), ax, ay, () => setHighlight(e.key, true));
 		};
 		const flyToLine = (l) => {
 			const r = inset();
-			const k = Math.min(400, Math.max(.6, Math.min(r.w * .9 / (base() * (l.x1 - l.x0) * ax), r.h * .9 / (base() * data.yearUnit * (l.to - l.from + 10) * ay))));
+			const k = Math.min(400, Math.max(lowestZoom(), Math.min(r.w * .9 / (base() * (l.x1 - l.x0) * ax), r.h * .9 / (base() * data.yearUnit * (l.to - l.from + 10) * ay))));
 			glide(centred((l.x0 + l.x1) / 2, yOfYear((l.from + l.to) / 2), k), ax, ay, () => {
 				setHighlight(null, false);
 				lineOn = l.key;
@@ -5829,6 +5872,7 @@
 				const count = document.querySelector("#ll-title span");
 				if (count) count.textContent = `${data.people.length} lives`;
 				buildMini();
+				if (!moved) fit();
 			}
 			if (filterBox?.open) fillFilterBox();
 			schedule();
@@ -6165,7 +6209,8 @@
 		});
 		window.addEventListener("resize", schedule);
 		buildMini();
-		if (!applyHash()) home();
+		if (applyHash()) moved = true;
+		else fit();
 		schedule();
 		window.setTimeout(() => void applyFilter(filter), 400);
 	}

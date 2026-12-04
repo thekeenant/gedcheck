@@ -11,6 +11,7 @@ import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoo
 import type { Lifelines } from "../types/generated/Lifelines.ts";
 import { cuts, DEFAULT_FILTER, filtered, filterFromHash, filterToHash, LABEL_NAMES, labelsUsed, linkKey, PRESETS, sameFilter, shownBy, type Cut, type Filter } from "../lib/lifelines/evidence.ts";
 import { draw, type Style } from "../lib/lifelines/svg.ts";
+import { fitAll, MAX_ZOOM, minZoom } from "../lib/lifelines/zoom.ts";
 import type { WebData, WebEra, WebLine, WebMoment, WebPerson, WebPlace, WebPortrait, WebVoyage } from "../lib/lifelines/web.ts";
 
 type Level = 1 | 2 | 3;
@@ -94,6 +95,8 @@ function start(): void {
   // People the reader tapped keep their names.
   const tapped = new Set<string>();
   let movingTimer = 0;
+  // Whether the reader has panned or zoomed (or opened a saved view): if not, a new filter refits.
+  let moved = false;
   let highlighted: string | null = null;
   let lineOn: string | null = null;
   // Width and time can be stretched apart: ax and ay multiply the zoom on each axis.
@@ -121,7 +124,13 @@ function start(): void {
   const yearAt = (screenY: number): number => data.top - ((screenY - t.y) / (t.k * ay * base()) - data.chartTop) / data.yearUnit;
   const yOfYear = (year: number): number => data.chartTop + (data.top - year) * data.yearUnit;
 
+  /** Zoomed all the way out, the whole chart fits the view, whatever the stretch. */
+  const lowestZoom = (): number => {
+    const r = inset();
+    return minZoom({ w: r.w, h: r.h }, { w: data.width, h: data.height }, base(), ax, ay);
+  };
   const paint = (): void => {
+    behaviour.scaleExtent([lowestZoom(), MAX_ZOOM]);
     view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
     schedule();
     saveHashSoon();
@@ -150,7 +159,7 @@ function start(): void {
     paint();
   };
   const behaviour = zoom<HTMLDivElement, unknown>()
-    .scaleExtent([0.6, 400])
+    .scaleExtent([0.05, MAX_ZOOM])
     // Shift and Alt with the wheel stretch time or width (handled below).
     .filter((e: Event) => {
       if (e instanceof WheelEvent && (e.shiftKey || e.altKey)) return false;
@@ -158,6 +167,7 @@ function start(): void {
     })
     .on("zoom", (event: D3ZoomEvent<HTMLDivElement, unknown>) => {
       const next = event.transform;
+      if (event.sourceEvent !== null) moved = true;
       // The faint labels behind the chart step aside while it moves.
       frame.classList.add("moving");
       window.clearTimeout(movingTimer);
@@ -190,6 +200,7 @@ function start(): void {
   /** Moves the view to `target`, gliding over 600 ms unless motion is reduced. */
   let flight = 0;
   const glide = (target: ZoomTransform, toAx = ax, toAy = ay, then?: () => void): void => {
+    moved = true;
     cancelAnimationFrame(flight);
     if (reduced) {
       ax = toAx;
@@ -231,18 +242,20 @@ function start(): void {
     if (deeper.length === 0) return fit();
     const lowest = Math.max(...deeper.map((p) => p.bottom), data.chartTop + 40);
     const r = inset();
-    const k = Math.max(0.6, Math.min((r.h - HEADER - 8) / (base() * (lowest + 10 - data.chartTop)), 400));
+    const k = Math.max(lowestZoom(), Math.min((r.h - HEADER - 8) / (base() * (lowest + 10 - data.chartTop)), MAX_ZOOM));
     const centreX = byId.get(data.root)?.x ?? data.width / 2;
     ax = 1;
     ay = 1;
     selection.call(behaviour.transform, zoomIdentity.translate(r.x + r.w / 2 - k * base() * centreX, r.y + HEADER + 6 - k * base() * data.chartTop).scale(k));
   };
+  /** Everyone the filter shows, top to bottom and side to side, with a small margin. */
   const fit = (): void => {
     const r = inset();
-    const k = Math.min(r.w / (base() * data.width), r.h / (base() * data.height));
     ax = 1;
     ay = 1;
-    selection.call(behaviour.transform, zoomIdentity.translate(r.x, r.y).scale(k));
+    const v = fitAll(r, { w: data.width, h: data.height }, base(), phone() ? 8 : 16);
+    behaviour.scaleExtent([Math.min(lowestZoom(), v.k), MAX_ZOOM]);
+    selection.call(behaviour.transform, zoomIdentity.translate(v.x, v.y).scale(v.k));
   };
 
   // The address holds the view.
@@ -270,7 +283,7 @@ function start(): void {
     const lod = params.get("lod");
     const level = (Object.entries(LEVEL_NAMES).find(([, name]) => name === lod)?.[0] ?? "") as string;
     if (isLevel(Number(level))) chosen = Number(level) as Level;
-    const z = num("z", 0.6, 400);
+    const z = num("z", 0.01, MAX_ZOOM);
     ax = num("sx", 0.05, 20) ?? 1;
     ay = num("sy", 0.05, 20) ?? 1;
     clampAspect();
@@ -1018,12 +1031,12 @@ function start(): void {
     const years = Math.max(e.to - e.from + 1, 12);
     const kYears = (r.h * 0.6) / (base() * data.yearUnit * years * ay);
     const kRead = 14 / (data.column * base() * ax);
-    const k = Math.min(400, Math.max(0.6, Math.min(kYears, Math.max(kRead, kYears * 0.25))));
+    const k = Math.min(MAX_ZOOM, Math.max(lowestZoom(), Math.min(kYears, Math.max(kRead, kYears * 0.25))));
     glide(centred(midX, yOfYear((e.from + e.to + 1) / 2), Math.max(k, kRead)), ax, ay, () => setHighlight(e.key, true));
   };
   const flyToLine = (l: WebLine): void => {
     const r = inset();
-    const k = Math.min(400, Math.max(0.6, Math.min((r.w * 0.9) / (base() * (l.x1 - l.x0) * ax), (r.h * 0.9) / (base() * data.yearUnit * (l.to - l.from + 10) * ay))));
+    const k = Math.min(MAX_ZOOM, Math.max(lowestZoom(), Math.min((r.w * 0.9) / (base() * (l.x1 - l.x0) * ax), (r.h * 0.9) / (base() * data.yearUnit * (l.to - l.from + 10) * ay))));
     glide(centred((l.x0 + l.x1) / 2, yOfYear((l.from + l.to) / 2), k), ax, ay, () => {
       setHighlight(null, false);
       lineOn = l.key;
@@ -1259,6 +1272,7 @@ function start(): void {
       const count = document.querySelector("#ll-title span");
       if (count) count.textContent = `${data.people.length} lives`;
       buildMini();
+      if (!moved) fit();
     }
     if (filterBox?.open) fillFilterBox();
     schedule();
@@ -1562,7 +1576,9 @@ function start(): void {
   window.addEventListener("resize", schedule);
 
   buildMini();
-  if (!applyHash()) home();
+  // A saved address restores its exact view; otherwise everyone the filter shows.
+  if (applyHash()) moved = true;
+  else fit();
   schedule();
   // The whole tree comes after the page is up, for the stubs and the filter's counts.
   window.setTimeout(() => void applyFilter(filter), 400);
