@@ -588,7 +588,12 @@ fn finish(
         )?;
     }
     stamp_pages(built)?;
-    seo(built, &family.site.url, &family.site.title, &family.site.indexed)?;
+    seo(
+        built,
+        &family.site.url,
+        &family.site.title,
+        &family.site.indexed,
+    )?;
     Ok(format!(
         "finished {}: {} generated pages indexed, {added} hand-written pages added, \
          {copied} static files copied, {images} record images\n",
