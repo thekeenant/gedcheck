@@ -741,3 +741,48 @@ fn lifelines_carry_residences_and_what_a_land_record_says() {
         .unwrap();
     expect_that!(land.what.as_deref(), some(eq("160 acres")));
 }
+
+#[gtest]
+fn each_ancestor_counts_the_fewest_links_outside_each_preset_on_any_path_to_the_root() {
+    use view::Label::{Open, Proven, Supported, Traditional};
+    // Root I1; father I2 by a proven link, mother I3 by tradition; I2's father I4 is open, and
+    // I4 is also I3's father by a supported link (pedigree collapse): his cheapest path wins.
+    let person = |id: &str, f: Option<(&str, view::Label)>, m: Option<(&str, view::Label)>| {
+        let link = |p: Option<(&str, view::Label)>| {
+            p.map(|(id, label)| view::lifelines::ParentLink {
+                id: id.to_owned(),
+                label,
+            })
+        };
+        (id.to_owned(), link(f), link(m))
+    };
+    let people = [
+        person("I1", Some(("I2", Proven)), Some(("I3", Traditional))),
+        person("I2", Some(("I4", Open)), None),
+        person("I3", Some(("I4", Supported)), None),
+        person("I4", None, None),
+        person("I5", None, None),
+    ];
+    let out = crate::site::lifelines::outside_counts("I1", &people);
+    let of = |id: &str| out.get(id).copied();
+    expect_that!(
+        of("I1"),
+        some(eq(view::lifelines::Outside {
+            records: 0,
+            supported: 0,
+            tradition: 0
+        }))
+    );
+    expect_that!(of("I2").map(|o| o.records), some(eq(0)));
+    expect_that!(
+        of("I3").map(|o| (o.records, o.supported, o.tradition)),
+        some(eq((1, 1, 0)))
+    );
+    // Through I2: open (1 everywhere). Through I3: traditional then supported.
+    expect_that!(
+        of("I4").map(|o| (o.records, o.supported, o.tradition)),
+        some(eq((1, 1, 0)))
+    );
+    // Not linked to the root at all.
+    expect_that!(of("I5"), none());
+}

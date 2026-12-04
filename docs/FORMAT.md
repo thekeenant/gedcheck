@@ -89,23 +89,37 @@ refused.
 }
 ```
 
-- An era is a faint tint over the ancestors it reached, titled in pale capitals: alive while it
+- An era is a faint tint over the ancestors it reached, with one small faint title at its left
+  edge (the timeline and the list of what was happening carry its name): alive while it
   lasted and living in one of its `places`. A country counts for their whole life; a town, county
   or region counts when the records place them there near those years (a residence or census
   within ten years, a birth up to fifteen years before, a death up to twenty-five years after), so
   a local event reaches only the people who were there. The list of what was happening names
   them: "Ole and Kari Example were in Examplevik then".
-- `short` is a word or two for the timeline of eras along the edge; without it the title is used. An era that reached nobody is left out, so a short list of large eras is enough. On the
+- `short` is a word or two for the timeline of eras along the edge; without it the title is used.
+  An era that reached nobody is left out, so a short list of large eras is enough. On the
   page it is listed beside the chart while its years are in view; a poster titles it in the left
   margin.
-- An event is marked on each bar it reached, listed with the eras on the page, and titled in a
-  poster's right margin.
+- An event is one thin line at its year across everyone it reached, labelled once at its left
+  end; its card says who it reached and where. Keep to events that changed the family's lives
+  (disasters, epidemics, wars, laws, the railroad reaching their town) and that reach more than
+  one ancestor; a poster titles them in its right margin.
 - Eras and events take no pictures: the chart shows only the family's own. (`image` and
   `candidates` are accepted on them and not drawn.)
 - Land (`PROP`) and military service on a bar show as a field and a star, with what the record
   says (the `PROP` line itself, such as `1 PROP 160 acres`) beside them from People level.
 - Surname lines, where a name passes from father to child for three generations or eight people,
-  are labelled across the chart and in a header along its top.
+  are named in a header along the top. Where the zoom is too far out to name their people one by
+  one, each line in view gets one label instead ("Example line · 23 people, 1565-1853"). Names are
+  kept to about one per 160 by 32 pixels (at most 36 on a computer, 16 on a phone), nearest
+  generations, portraits and record-backed links first.
+- The evidence filter chooses which ancestors the page shows by the labels on the links that join
+  them to the root (EVIDENCE.md): the labels to keep (proven and supported by default), and how
+  many links outside them a path may have (0 by default). A person reached by more than one path
+  counts their best. The export gives each person `outside`, the count for each preset; the page
+  checks its own against it when built. Where the filter cuts a link the chart shows "+N" for the
+  ancestors beyond it, and the reader can allow that one link. The address keeps the filter
+  (`ev`, `n`, `allow`). Posters are drawn at the default, and the first again with every link.
 - `family` adds a place or thing tied to one ancestor by the research: the farm, the church named
   in their record, their store, their unit. `source` says where the tie comes from. It is drawn
   beside the ancestor's bar in its `year` with its `image`; one with `"image": null` is a choice

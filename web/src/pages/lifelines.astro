@@ -6,25 +6,24 @@
 // The posters are the same drawing at print sizes (lifelines-poster-*.svg).
 import Layout from "../layouts/Layout.astro";
 import { data } from "../lib/data.ts";
-import { posterFile, posterStyle, posters } from "../lib/lifelines/poster.ts";
-import { layout } from "../lib/lifelines/layout.ts";
-import { draw, WEB_STYLE } from "../lib/lifelines/svg.ts";
+import { posterFile, posterStyle, posterTree, posterVariants } from "../lib/lifelines/poster.ts";
+import { draw } from "../lib/lifelines/svg.ts";
 import { CHART_CSS } from "../lib/lifelines/theme.ts";
+import { DEFAULT_FILTER, filtered, labelsUsed, shownBy } from "../lib/lifelines/evidence.ts";
+import { webStyle, checkOutside } from "../lib/lifelines/webstyle.ts";
 
-const lifelines = data.lifelines;
-// A small tree gets wider columns and fewer units a year, so it fills the screen.
-const shape = layout(lifelines);
-const column = Math.min(48, Math.max(WEB_STYLE.column, 1100 / Math.max(1, shape.columns)));
-const span = Math.max(1, shape.top - shape.bottom);
-const year = Math.min(WEB_STYLE.year, Math.max(2.5, ((shape.columns * column + WEB_STYLE.gutter * 2) * 0.75) / span));
-// The page needs little margin: the eras are listed beside the chart, not in it.
-const style = { ...WEB_STYLE, column, year, gutter: column * 2 };
+const all = data.lifelines;
+checkOutside(all);
+const style = webStyle(all);
+// The page opens at the default evidence filter; the script redraws for others.
+const lifelines = filtered(all, shownBy(all.root, all.people, DEFAULT_FILTER));
 const drawn = draw(lifelines, style, `class="ll" data-lod="1" role="img" aria-labelledby="ll-title" preserveAspectRatio="xMinYMin meet"`);
+const labels = labelsUsed(all.people);
 const web = JSON.stringify(drawn.web).replaceAll("<", "\\u003c");
-const files = posters(lifelines).map((p) => {
-  const s = posterStyle(lifelines, p, "");
+const files = posterVariants(all).map(({ poster: p, everything }) => {
+  const s = posterStyle(posterTree(all, everything), p, "");
   const level = { overview: "Overview", people: "People", full: "Full" }[p.level];
-  return { file: posterFile(p), label: `${level}, ${p.widthCm} cm wide, ${s.generations ?? ""} generations` };
+  return { file: posterFile(p, everything), label: `${level}, ${p.widthCm} cm wide, ${s.generations ?? ""} generations${everything ? ", every link (records or not)" : ", supported links"}` };
 });
 const count = drawn.layout.people.length;
 const countries = drawn.web?.countries ?? [];
@@ -34,6 +33,7 @@ const countries = drawn.web?.countries ?? [];
 <div class="ll-top">
   <button type="button" class="ll-btn" data-menu aria-label="Site menu">☰</button>
   <h1 id="ll-title">Lifelines <span>{count} lives</span></h1>
+  <button type="button" class="ll-btn ll-filter-btn" data-filter aria-haspopup="dialog">Supported ▾</button>
   <div class="ll-levels" role="group" aria-label="Detail">
     <button type="button" class="ll-btn" data-level="1">Overview</button>
     <button type="button" class="ll-btn" data-level="2">People</button>
@@ -65,6 +65,15 @@ const countries = drawn.web?.countries ?? [];
   <div class="ll-card" role="dialog" aria-live="polite" hidden></div>
 </div>
 <dialog class="ll-photo" aria-label="Picture"></dialog>
+<dialog class="ll-filter" aria-labelledby="ll-filter-title" data-labels={labels.join(" ")}>
+  <h2 id="ll-filter-title">Which ancestors to show</h2>
+  <p class="ll-filter-lead">Supported only shows ancestors linked to you entirely by records. Each step up allows one more link that rests on compiled trees or tradition.</p>
+  <div class="ll-presets" role="group" aria-label="Presets"></div>
+  <fieldset><legend>Links to show</legend><div class="ll-labels"></div></fieldset>
+  <fieldset><legend>Allow links outside that</legend><div class="ll-allow"></div></fieldset>
+  <div class="ll-cut-list"></div>
+  <p><button type="button" class="ll-btn" data-filter-close>Done</button></p>
+</dialog>
 <dialog class="ll-key" aria-labelledby="ll-key-title">
   <h2 id="ll-key-title">How to read this</h2>
   <p>Each upright bar is one ancestor's life, from birth at the bottom to death at the top. The newest generation is at the top of the chart and the oldest at the bottom; years run down the left edge.</p>
@@ -85,8 +94,9 @@ const countries = drawn.web?.countries ?? [];
     <li><svg width="30" height="14" aria-hidden="true" class="ll"><g class="moment military"><path d="M15 1.5l1.6 3.6 3.9.3-3 2.5.9 3.8-3.4-2-3.4 2 .9-3.8-3-2.5 3.9-.3z" /></g></svg>A star is military service.</li>
   </ul>
   <p>A bar that fades out has an estimated year at that end.</p>
-  <p>The faint tints across the bars are eras, titled in pale capitals, over the ancestors they reached; the timeline at the edge shows every era (a bar) and single event (a tick) from the earliest ancestor to today, with a box round the years in view. Tap an era or event, there or in the list of what was happening, to go to it and light up the people it touched.</p>
-  <p>The large pale surnames are family lines: where a surname passed from father to child. The names along the top are the lines in view; tap one to see the whole line.</p>
+  <p>The faint tints across the bars are eras, over the ancestors they reached; a thin red line at a year is an event, drawn across everyone it reached; the timeline at the edge shows every era (a bar) and single event (a tick) from the earliest ancestor to today, with a box round the years in view. Tap an era or event, there or in the list of what was happening, to go to it and light up the people it touched.</p>
+  <p>Family lines are where a surname passed from father to child. The names along the top are the lines in view; zoomed out, a line's people share one label such as "Example line · 23 people". Tap either to see the whole line.</p>
+  <p>The button beside the title chooses which ancestors to show by how their links are supported. Supported only shows ancestors linked to you entirely by records. Each step up allows one more link that rests on compiled trees or tradition. "+N" below a bar counts the ancestors hidden beyond a link; tap it to allow that link.</p>
   <p>Pinch or scroll to zoom. The ↕↔ button switches zooming to stretch only time (↕) or only width (↔): stretch time to spread a crowded century, or width to fit more names side by side. On a computer, Shift with the wheel stretches time and Alt with the wheel stretches width. Start and Fit put the proportions back.</p>
   <p>Pictures grow as you zoom in; tap one to see the whole picture.</p>
   <p>Zoom in to see more names, faces and places. Tap anything for what it is. The address keeps the view, so a link opens where you are.</p>
@@ -117,11 +127,12 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-frame:active{cursor:grabbing}
 .ll[data-lod="1"] .lod-2,.ll[data-lod="1"] .lod-3,.ll[data-lod="2"] .lod-3{display:none}
 .ll-over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.ll-under{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ll-under{position:absolute;inset:0;pointer-events:none;overflow:hidden;transition:opacity .3s}
+.ll-frame.moving .ll-under{opacity:0}
 .ll-under>*{position:absolute;left:0;top:0}
-.ll-wm{white-space:nowrap;font-size:20px;font-weight:700;letter-spacing:.25em;color:var(--ll-watermark);opacity:.85}
-.ll-line-wm{white-space:nowrap;font-weight:800;letter-spacing:.3em;color:var(--ll-watermark);opacity:.3;transform-origin:0 0}
-.ll-line-wm.on{opacity:.8}
+.ll-wm{white-space:nowrap;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--ll-watermark)}
+.ll-ev{position:absolute;left:0;top:0;white-space:nowrap;font:600 11.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-voyage);background:var(--ll-bg);border:0;border-radius:3px;padding:2px 4px;cursor:pointer}
+.ll-line-label{position:absolute;left:0;top:0;white-space:nowrap;font:600 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-text);background:var(--ll-bg);border:1px solid var(--ll-rule);border-radius:999px;padding:3px 8px;cursor:pointer}
 .ll-line-band{border-left:1px solid var(--ll-era-edge);border-right:1px solid var(--ll-era-edge)}
 .ll-line-band.on{background:var(--ll-era)}
 .ll-heads{position:absolute;left:0;right:0;top:0;height:24px;pointer-events:none;z-index:2}
@@ -162,7 +173,7 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-mini-legend .k-box{width:12px;height:9px;border:2px solid var(--ll-muted);border-radius:3px}
 .ll-mini-seg.hl{outline:2px solid var(--ll-text)}
 .ll-mini-label{position:absolute;cursor:pointer;font-size:11px;font-weight:600;line-height:13px;white-space:nowrap;color:var(--ll-text);text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
-.ll-mini-window{position:absolute;border:2px solid var(--ll-muted);border-radius:4px;background:rgba(127,127,127,.14);pointer-events:none}
+.ll-mini-window{position:absolute;border:2px solid var(--ll-muted);border-radius:4px;background:none;pointer-events:none}
 .ll-rail{position:absolute;left:calc(var(--mini-w) + 44px);top:0;bottom:0;width:250px;display:flex;flex-direction:column;background:var(--ll-bg);border-right:1px solid var(--ll-rule);z-index:2}
 .ll-rail.closed{width:auto;bottom:auto;border:0;background:none}
 .ll-rail.aligned ol{position:relative;overflow:hidden;margin-left:16px}
@@ -201,6 +212,22 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-key{max-width:min(560px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45}
 .ll-key h2{margin-top:0;font-family:inherit;border:0}
 .ll-key-list{list-style:none;padding:0}
+.ll-filter-btn{font-size:14px;margin-left:auto;margin-right:.4rem;white-space:nowrap}
+.ll-filter{max-width:min(30rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
+.ll-filter h2{font-size:1.1rem;margin:.2rem 0 .4rem}
+.ll-filter-lead{color:var(--ll-muted);margin:0 0 .6rem}
+.ll-filter fieldset{border:1px solid var(--ll-rule);border-radius:8px;margin:.6rem 0;padding:.3rem .6rem .5rem}
+.ll-filter label{display:flex;gap:.5rem;align-items:center;padding:.3rem 0;min-height:32px}
+.ll-filter .count{margin-left:auto;color:var(--ll-muted);font-variant-numeric:tabular-nums}
+.ll-presets{display:flex;flex-wrap:wrap;gap:.4rem}
+.ll-presets button{border:1px solid var(--ll-rule);border-radius:999px;background:var(--ll-bg);color:var(--ll-text);padding:.35rem .7rem;font:inherit;font-size:14px;cursor:pointer}
+.ll-presets button[aria-pressed=true]{background:var(--ll-text);color:var(--ll-bg)}
+.ll-allow{display:flex;flex-wrap:wrap;gap:.2rem 1rem}
+.ll-cut-list li{margin:.3rem 0}
+.ll-cut-list button,.ll-card .ll-allow-link{font:inherit;font-size:14px;border:1px solid var(--ll-rule);border-radius:6px;background:var(--ll-bg);color:var(--ll-text);padding:.2rem .5rem;cursor:pointer}
+.ll-stub{position:absolute;left:0;top:0;font-size:12px;font-weight:600;white-space:nowrap;border:1px dashed var(--ll-muted);border-radius:10px;background:var(--ll-bg);color:var(--ll-text);padding:1px 6px;cursor:pointer}
+.ll-frame svg.ll .person{transition:transform .45s ease}
+@media (prefers-reduced-motion: reduce){.ll-frame svg.ll .person{transition:none}}
 .ll-photo{max-width:calc(100vw - 1.5rem);max-height:calc(100dvh - 1.5rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
 .ll-photo img{display:block;max-width:100%;max-height:calc(100dvh - 9rem);margin:0 auto .5rem;border-radius:6px}
 .ll-photo a{color:var(--link,#3366cc)}

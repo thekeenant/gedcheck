@@ -4,6 +4,7 @@ import type { Lifelines } from "../../types/generated/Lifelines.ts";
 import type { Poster } from "../../types/generated/Poster.ts";
 import { generationsThatFit, layout } from "./layout.ts";
 import { LEVELS, type Style } from "./svg.ts";
+import { DEFAULT_FILTER, filtered, shownBy } from "./evidence.ts";
 
 /** The posters made when the history file names none. */
 export const DEFAULT_POSTERS: readonly Poster[] = [
@@ -19,8 +20,20 @@ export function posters(data: Lifelines): readonly Poster[] {
   return listed.length ? listed : DEFAULT_POSTERS;
 }
 
-export function posterFile(p: Poster): string {
-  return `lifelines-poster-${p.level}-${p.widthCm}cm.svg`;
+export function posterFile(p: Poster, everything = false): string {
+  return `lifelines-poster-${p.level}-${p.widthCm}cm${everything ? "-everything" : ""}.svg`;
+}
+
+/** Each poster at the default evidence filter, and the first again with every link. */
+export function posterVariants(data: Lifelines): { poster: Poster; everything: boolean }[] {
+  const list = posters(data).map((poster) => ({ poster, everything: false }));
+  const first = list[0];
+  return first ? [...list, { poster: first.poster, everything: true }] : list;
+}
+
+/** The tree a poster draws: the default evidence filter, or everyone. */
+export function posterTree(data: Lifelines, everything: boolean): Lifelines {
+  return everything ? data : filtered(data, shownBy(data.root, data.people, DEFAULT_FILTER));
 }
 
 /**

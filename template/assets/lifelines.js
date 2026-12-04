@@ -150,7 +150,7 @@
 		}
 	};
 	// node_modules/d3-selection/src/constant.js
-	function constant_default$1(x) {
+	function constant_default$2(x) {
 		return function() {
 			return x;
 		};
@@ -187,7 +187,7 @@
 	function data_default(value, key) {
 		if (!arguments.length) return Array.from(this, datum);
 		var bind = key ? bindKey : bindIndex, parents = this._parents, groups = this._groups;
-		if (typeof value !== "function") value = constant_default$1(value);
+		if (typeof value !== "function") value = constant_default$2(value);
 		for (var m = groups.length, update = new Array(m), enter = new Array(m), exit = new Array(m), j = 0; j < m; ++j) {
 			var parent = parents[j], group = groups[j], groupLength = group.length, data = arraylike(value.call(parent, parent && parent.__data__, j, parents)), dataLength = data.length, enterGroup = enter[j] = new Array(dataLength), updateGroup = update[j] = new Array(dataLength);
 			bind(parent, group, enterGroup, updateGroup, exit[j] = new Array(groupLength), data, key);
@@ -241,7 +241,7 @@
 	}
 	// node_modules/d3-selection/src/selection/sort.js
 	function sort_default(compare) {
-		if (!compare) compare = ascending;
+		if (!compare) compare = ascending$1;
 		function compareNode(a, b) {
 			return a && b ? compare(a.__data__, b.__data__) : !a - !b;
 		}
@@ -251,7 +251,7 @@
 		}
 		return new Selection$1(sortgroups, this._parents).order();
 	}
-	function ascending(a, b) {
+	function ascending$1(a, b) {
 		return a < b ? -1 : a > b ? 1 : a >= b ? 0 : NaN;
 	}
 	// node_modules/d3-selection/src/selection/call.js
@@ -1319,7 +1319,7 @@
 		}
 	}));
 	var constant = (x) => () => x;
-	function linear(a, d) {
+	function linear$1(a, d) {
 		return function(t) {
 			return a + t * d;
 		};
@@ -1331,7 +1331,7 @@
 	}
 	function hue$1(a, b) {
 		var d = b - a;
-		return d ? linear(a, d > 180 || d < -180 ? d - 360 * Math.round(d / 360) : d) : constant(isNaN(a) ? b : a);
+		return d ? linear$1(a, d > 180 || d < -180 ? d - 360 * Math.round(d / 360) : d) : constant(isNaN(a) ? b : a);
 	}
 	function gamma(y) {
 		return (y = +y) === 1 ? nogamma : function(a, b) {
@@ -1340,7 +1340,7 @@
 	}
 	function nogamma(a, b) {
 		var d = b - a;
-		return d ? linear(a, d) : constant(isNaN(a) ? b : a);
+		return d ? linear$1(a, d) : constant(isNaN(a) ? b : a);
 	}
 	var rgb = (function rgbGamma(y) {
 		var color = gamma(y);
@@ -1357,14 +1357,51 @@
 		rgb.gamma = rgbGamma;
 		return rgb;
 	})(1);
-	function number(a, b) {
+	function numberArray(a, b) {
+		if (!b) b = [];
+		var n = a ? Math.min(b.length, a.length) : 0, c = b.slice(), i;
+		return function(t) {
+			for (i = 0; i < n; ++i) c[i] = a[i] * (1 - t) + b[i] * t;
+			return c;
+		};
+	}
+	function isNumberArray(x) {
+		return ArrayBuffer.isView(x) && !(x instanceof DataView);
+	}
+	function genericArray(a, b) {
+		var nb = b ? b.length : 0, na = a ? Math.min(nb, a.length) : 0, x = new Array(na), c = new Array(nb), i = 0;
+		for (; i < na; ++i) x[i] = value(a[i], b[i]);
+		for (; i < nb; ++i) c[i] = b[i];
+		return function(t) {
+			for (i = 0; i < na; ++i) c[i] = x[i](t);
+			return c;
+		};
+	}
+	function date(a, b) {
+		var d = /* @__PURE__ */ new Date();
+		return a = +a, b = +b, function(t) {
+			return d.setTime(a * (1 - t) + b * t), d;
+		};
+	}
+	function number$2(a, b) {
 		return a = +a, b = +b, function(t) {
 			return a * (1 - t) + b * t;
 		};
 	}
+	function object(a, b) {
+		var i = {}, c = {}, k;
+		if (a === null || typeof a !== "object") a = {};
+		if (b === null || typeof b !== "object") b = {};
+		for (k in b) if (k in a) i[k] = value(a[k], b[k]);
+		else c[k] = b[k];
+		return function(t) {
+			for (k in i) c[k] = i[k](t);
+			return c;
+		};
+	}
 	var reA = /[-+]?(?:\d+\.?\d*|\.?\d+)(?:[eE][-+]?\d+)?/g;
 	var reB = new RegExp(reA.source, "g");
-	function zero(b) {
+	function zero$1(b) {
 		return function() {
 			return b;
 		};
@@ -1390,7 +1427,7 @@
 				s[++i] = null;
 				q.push({
 					i,
-					x: number(am, bm)
+					x: number$2(am, bm)
 				});
 			}
 			bi = reB.lastIndex;
@@ -1400,13 +1437,22 @@
 			if (s[i]) s[i] += bs;
 			else s[++i] = bs;
 		}
-		return s.length < 2 ? q[0] ? one(q[0].x) : zero(b) : (b = q.length, function(t) {
+		return s.length < 2 ? q[0] ? one(q[0].x) : zero$1(b) : (b = q.length, function(t) {
 			for (var i = 0, o; i < b; ++i) s[(o = q[i]).i] = o.x(t);
 			return s.join("");
 		});
 	}
+	function value(a, b) {
+		var t = typeof b, c;
+		return b == null || t === "boolean" ? constant(b) : (t === "number" ? number$2 : t === "string" ? (c = color(b)) ? (b = c, rgb) : string : b instanceof color ? rgb : b instanceof Date ? date : isNumberArray(b) ? numberArray : Array.isArray(b) ? genericArray : typeof b.valueOf !== "function" && typeof b.toString !== "function" || isNaN(b) ? object : number$2)(a, b);
+	}
+	function round(a, b) {
+		return a = +a, b = +b, function(t) {
+			return Math.round(a * (1 - t) + b * t);
+		};
+	}
 	var degrees = 180 / Math.PI;
-	var identity$1 = {
+	var identity$3 = {
 		translateX: 0,
 		translateY: 0,
 		rotate: 0,
@@ -1432,13 +1478,13 @@
 	var svgNode;
 	function parseCss(value) {
 		const m = new (typeof DOMMatrix === "function" ? DOMMatrix : WebKitCSSMatrix)(value + "");
-		return m.isIdentity ? identity$1 : decompose(m.a, m.b, m.c, m.d, m.e, m.f);
+		return m.isIdentity ? identity$3 : decompose(m.a, m.b, m.c, m.d, m.e, m.f);
 	}
 	function parseSvg(value) {
-		if (value == null) return identity$1;
+		if (value == null) return identity$3;
 		if (!svgNode) svgNode = document.createElementNS("http://www.w3.org/2000/svg", "g");
 		svgNode.setAttribute("transform", value);
-		if (!(value = svgNode.transform.baseVal.consolidate())) return identity$1;
+		if (!(value = svgNode.transform.baseVal.consolidate())) return identity$3;
 		value = value.matrix;
 		return decompose(value.a, value.b, value.c, value.d, value.e, value.f);
 	}
@@ -1451,10 +1497,10 @@
 				var i = s.push("translate(", null, pxComma, null, pxParen);
 				q.push({
 					i: i - 4,
-					x: number(xa, xb)
+					x: number$2(xa, xb)
 				}, {
 					i: i - 2,
-					x: number(ya, yb)
+					x: number$2(ya, yb)
 				});
 			} else if (xb || yb) s.push("translate(" + xb + pxComma + yb + pxParen);
 		}
@@ -1464,14 +1510,14 @@
 				else if (b - a > 180) a += 360;
 				q.push({
 					i: s.push(pop(s) + "rotate(", null, degParen) - 2,
-					x: number(a, b)
+					x: number$2(a, b)
 				});
 			} else if (b) s.push(pop(s) + "rotate(" + b + degParen);
 		}
 		function skewX(a, b, s, q) {
 			if (a !== b) q.push({
 				i: s.push(pop(s) + "skewX(", null, degParen) - 2,
-				x: number(a, b)
+				x: number$2(a, b)
 			});
 			else if (b) s.push(pop(s) + "skewX(" + b + degParen);
 		}
@@ -1480,10 +1526,10 @@
 				var i = s.push(pop(s) + "scale(", null, ",", null, ")");
 				q.push({
 					i: i - 4,
-					x: number(xa, xb)
+					x: number$2(xa, xb)
 				}, {
 					i: i - 2,
-					x: number(ya, yb)
+					x: number$2(ya, yb)
 				});
 			} else if (xb !== 1 || yb !== 1) s.push(pop(s) + "scale(" + xb + "," + yb + ")");
 		}
@@ -1677,7 +1723,7 @@
 	function cubicInOut(t) {
 		return ((t *= 2) <= 1 ? t * t * t : (t -= 2) * t * t + 2) / 2;
 	}
-	var exponent = 3;
+	var exponent$1 = 3;
 	(function custom(e) {
 		e = +e;
 		function polyIn(t) {
@@ -1685,7 +1731,7 @@
 		}
 		polyIn.exponent = custom;
 		return polyIn;
-	})(exponent);
+	})(exponent$1);
 	(function custom(e) {
 		e = +e;
 		function polyOut(t) {
@@ -1693,7 +1739,7 @@
 		}
 		polyOut.exponent = custom;
 		return polyOut;
-	})(exponent);
+	})(exponent$1);
 	(function custom(e) {
 		e = +e;
 		function polyInOut(t) {
@@ -1701,7 +1747,7 @@
 		}
 		polyInOut.exponent = custom;
 		return polyInOut;
-	})(exponent);
+	})(exponent$1);
 	function tpmt(x) {
 		return (Math.pow(2, -10 * x) - .0009765625) * 1.0009775171065494;
 	}
@@ -1732,16 +1778,16 @@
 		backInOut.overshoot = custom;
 		return backInOut;
 	})(overshoot);
-	var tau = 2 * Math.PI;
+	var tau$1 = 2 * Math.PI;
 	var amplitude = 1;
 	var period = .3;
 	(function custom(a, p) {
-		var s = Math.asin(1 / (a = Math.max(1, a))) * (p /= tau);
+		var s = Math.asin(1 / (a = Math.max(1, a))) * (p /= tau$1);
 		function elasticIn(t) {
 			return a * tpmt(- --t) * Math.sin((s - t) / p);
 		}
 		elasticIn.amplitude = function(a) {
-			return custom(a, p * tau);
+			return custom(a, p * tau$1);
 		};
 		elasticIn.period = function(p) {
 			return custom(a, p);
@@ -1749,12 +1795,12 @@
 		return elasticIn;
 	})(amplitude, period);
 	(function custom(a, p) {
-		var s = Math.asin(1 / (a = Math.max(1, a))) * (p /= tau);
+		var s = Math.asin(1 / (a = Math.max(1, a))) * (p /= tau$1);
 		function elasticOut(t) {
 			return 1 - a * tpmt(t = +t) * Math.sin((t + s) / p);
 		}
 		elasticOut.amplitude = function(a) {
-			return custom(a, p * tau);
+			return custom(a, p * tau$1);
 		};
 		elasticOut.period = function(p) {
 			return custom(a, p);
@@ -1762,12 +1808,12 @@
 		return elasticOut;
 	})(amplitude, period);
 	(function custom(a, p) {
-		var s = Math.asin(1 / (a = Math.max(1, a))) * (p /= tau);
+		var s = Math.asin(1 / (a = Math.max(1, a))) * (p /= tau$1);
 		function elasticInOut(t) {
 			return ((t = t * 2 - 1) < 0 ? a * tpmt(-t) * Math.sin((s - t) / p) : 2 - a * tpmt(t) * Math.sin((s + t) / p)) / 2;
 		}
 		elasticInOut.amplitude = function(a) {
-			return custom(a, p * tau);
+			return custom(a, p * tau$1);
 		};
 		elasticInOut.period = function(p) {
 			return custom(a, p);
@@ -1954,7 +2000,7 @@
 	}
 	function interpolate(a, b) {
 		var c;
-		return (typeof b === "number" ? number : b instanceof color ? rgb : (c = color(b)) ? (b = c, rgb) : string)(a, b);
+		return (typeof b === "number" ? number$2 : b instanceof color ? rgb : (c = color(b)) ? (b = c, rgb) : string)(a, b);
 	}
 	function attrRemove(name) {
 		return function() {
@@ -2351,7 +2397,7 @@
 	selection.prototype.interrupt = selection_interrupt;
 	selection.prototype.transition = selection_transition;
 	// node_modules/d3-zoom/src/constant.js
-	var constant_default = (x) => () => x;
+	var constant_default$1 = (x) => () => x;
 	// node_modules/d3-zoom/src/event.js
 	function ZoomEvent(type, { sourceEvent, target, transform, dispatch }) {
 		Object.defineProperties(this, {
@@ -2420,10 +2466,10 @@
 			return "translate(" + this.x + "," + this.y + ") scale(" + this.k + ")";
 		}
 	};
-	var identity = new Transform(1, 0, 0);
+	var identity$2 = new Transform(1, 0, 0);
 	transform.prototype = Transform.prototype;
 	function transform(node) {
-		while (!node.__zoom) if (!(node = node.parentNode)) return identity;
+		while (!node.__zoom) if (!(node = node.parentNode)) return identity$2;
 		return node.__zoom;
 	}
 	// node_modules/d3-zoom/src/noevent.js
@@ -2451,7 +2497,7 @@
 		return [[0, 0], [e.clientWidth, e.clientHeight]];
 	}
 	function defaultTransform() {
-		return this.__zoom || identity;
+		return this.__zoom || identity$2;
 	}
 	function defaultWheelDelta(event) {
 		return -event.deltaY * (event.deltaMode === 1 ? .05 : event.deltaMode ? 1 : .002) * (event.ctrlKey ? 10 : 1);
@@ -2495,7 +2541,7 @@
 		zoom$1.translateTo = function(selection, x, y, p, event) {
 			zoom$1.transform(selection, function() {
 				var e = extent.apply(this, arguments), t = this.__zoom, p0 = p == null ? centroid(e) : typeof p === "function" ? p.apply(this, arguments) : p;
-				return constrain(identity.translate(p0[0], p0[1]).scale(t.k).translate(typeof x === "function" ? -x.apply(this, arguments) : -x, typeof y === "function" ? -y.apply(this, arguments) : -y), e, translateExtent);
+				return constrain(identity$2.translate(p0[0], p0[1]).scale(t.k).translate(typeof x === "function" ? -x.apply(this, arguments) : -x, typeof y === "function" ? -y.apply(this, arguments) : -y), e, translateExtent);
 			}, p, event);
 		};
 		function scale(transform, k) {
@@ -2694,16 +2740,16 @@
 			}
 		}
 		zoom$1.wheelDelta = function(_) {
-			return arguments.length ? (wheelDelta = typeof _ === "function" ? _ : constant_default(+_), zoom$1) : wheelDelta;
+			return arguments.length ? (wheelDelta = typeof _ === "function" ? _ : constant_default$1(+_), zoom$1) : wheelDelta;
 		};
 		zoom$1.filter = function(_) {
-			return arguments.length ? (filter = typeof _ === "function" ? _ : constant_default(!!_), zoom$1) : filter;
+			return arguments.length ? (filter = typeof _ === "function" ? _ : constant_default$1(!!_), zoom$1) : filter;
 		};
 		zoom$1.touchable = function(_) {
-			return arguments.length ? (touchable = typeof _ === "function" ? _ : constant_default(!!_), zoom$1) : touchable;
+			return arguments.length ? (touchable = typeof _ === "function" ? _ : constant_default$1(!!_), zoom$1) : touchable;
 		};
 		zoom$1.extent = function(_) {
-			return arguments.length ? (extent = typeof _ === "function" ? _ : constant_default([[+_[0][0], +_[0][1]], [+_[1][0], +_[1][1]]]), zoom$1) : extent;
+			return arguments.length ? (extent = typeof _ === "function" ? _ : constant_default$1([[+_[0][0], +_[0][1]], [+_[1][0], +_[1][1]]]), zoom$1) : extent;
 		};
 		zoom$1.scaleExtent = function(_) {
 			return arguments.length ? (scaleExtent[0] = +_[0], scaleExtent[1] = +_[1], zoom$1) : [scaleExtent[0], scaleExtent[1]];
@@ -2731,6 +2777,1816 @@
 			return arguments.length ? (tapDistance = +_, zoom$1) : tapDistance;
 		};
 		return zoom$1;
+	}
+	// src/lib/lifelines/evidence.ts
+	var LABELS = [
+		"proven",
+		"supported",
+		"traditional",
+		"open"
+	];
+	var LABEL_NAMES = {
+		proven: "Proven",
+		supported: "Supported",
+		traditional: "Traditional",
+		open: "Open"
+	};
+	var PRESETS = [
+		{
+			key: "records",
+			name: "Records only",
+			kept: ["proven"]
+		},
+		{
+			key: "supported",
+			name: "Supported",
+			kept: ["proven", "supported"]
+		},
+		{
+			key: "tradition",
+			name: "Include tradition",
+			kept: [
+				"proven",
+				"supported",
+				"traditional"
+			]
+		},
+		{
+			key: "everything",
+			name: "Everything",
+			kept: LABELS
+		}
+	];
+	var DEFAULT_FILTER = {
+		kept: ["proven", "supported"],
+		allow: 0,
+		links: []
+	};
+	var linkKey = (child, role) => `${child}.${role}`;
+	var parentsOf = (p) => {
+		const out = [];
+		if (p.father) out.push(["f", p.father]);
+		if (p.mother) out.push(["m", p.mother]);
+		return out;
+	};
+	/** The fewest links outside the filter on any path from the root to each person it reaches. */
+	function outside(root, people, f) {
+		const byId = new Map(people.map((p) => [p.id, p]));
+		const allowed = new Set(f.links);
+		const best = /* @__PURE__ */ new Map();
+		const queue = [[root, 0]];
+		while (queue.length > 0) {
+			const [id, cost] = queue.shift();
+			if (best.has(id)) continue;
+			best.set(id, cost);
+			const p = byId.get(id);
+			if (!p) continue;
+			for (const [role, link] of parentsOf(p)) {
+				if (best.has(link.id)) continue;
+				if (f.kept.includes(link.label) || allowed.has(linkKey(id, role))) queue.unshift([link.id, cost]);
+				else queue.push([link.id, cost + 1]);
+			}
+		}
+		return best;
+	}
+	/** The people the filter shows. */
+	function shownBy(root, people, f) {
+		const counts = outside(root, people, f);
+		return new Set([...counts].filter(([, n]) => f.allow === null || n <= f.allow).map(([id]) => id));
+	}
+	function cuts(people, shown) {
+		const byId = new Map(people.map((p) => [p.id, p]));
+		const out = [];
+		for (const p of people) {
+			if (!shown.has(p.id)) continue;
+			for (const [role, link] of parentsOf(p)) {
+				if (shown.has(link.id)) continue;
+				const seen = /* @__PURE__ */ new Set();
+				const stack = [link.id];
+				while (stack.length > 0) {
+					const id = stack.pop();
+					if (seen.has(id) || shown.has(id)) continue;
+					seen.add(id);
+					const q = byId.get(id);
+					if (q) for (const [, l] of parentsOf(q)) stack.push(l.id);
+				}
+				out.push({
+					child: p.id,
+					role,
+					parent: link.id,
+					label: link.label,
+					beyond: seen.size
+				});
+			}
+		}
+		return out;
+	}
+	/** The labels the tree's links use, in their order of strength. */
+	function labelsUsed(people) {
+		const used = new Set(people.flatMap((p) => parentsOf(p).map(([, l]) => l.label)));
+		return LABELS.filter((l) => used.has(l));
+	}
+	/** The tree with only the people the filter shows, and links to the others removed. */
+	function filtered(data, shown) {
+		const keep = (l) => l !== null && shown.has(l.id) ? l : null;
+		return {
+			...data,
+			people: data.people.filter((p) => shown.has(p.id)).map((p) => ({
+				...p,
+				father: keep(p.father),
+				mother: keep(p.mother)
+			}))
+		};
+	}
+	/** The filter as the address keeps it: `ev=ps&n=0&allow=I4.f,I9.m`. Defaults are left out. */
+	function filterToHash(f) {
+		const out = [];
+		const kept = LABELS.filter((l) => f.kept.includes(l)).map((l) => l[0]).join("");
+		if (kept !== "ps") out.push(`ev=${kept === "" ? "-" : kept}`);
+		if (f.allow !== 0) out.push(`n=${f.allow === null ? "all" : f.allow}`);
+		if (f.links.length > 0) out.push(`allow=${f.links.join(",")}`);
+		return out;
+	}
+	function filterFromHash(h) {
+		const ev = h.get("ev");
+		const kept = ev === null ? DEFAULT_FILTER.kept : LABELS.filter((l) => ev.includes(l[0] ?? ""));
+		const n = h.get("n");
+		return {
+			kept,
+			allow: n === null ? 0 : n === "all" ? null : Math.min(3, Math.max(0, Math.round(Number(n)) || 0)),
+			links: (h.get("allow") ?? "").split(",").filter((s) => /^[\w-]+\.[fm]$/.test(s))
+		};
+	}
+	var sameFilter = (a, b) => LABELS.every((l) => a.kept.includes(l) === b.kept.includes(l)) && a.allow === b.allow && a.links.join() === b.links.join();
+	// node_modules/d3-array/dist/d3-array.mjs
+	function ascending(a, b) {
+		return a == null || b == null ? NaN : a < b ? -1 : a > b ? 1 : a >= b ? 0 : NaN;
+	}
+	function descending(a, b) {
+		return a == null || b == null ? NaN : b < a ? -1 : b > a ? 1 : b >= a ? 0 : NaN;
+	}
+	function bisector(f) {
+		let compare1, compare2, delta;
+		if (f.length !== 2) {
+			compare1 = ascending;
+			compare2 = (d, x) => ascending(f(d), x);
+			delta = (d, x) => f(d) - x;
+		} else {
+			compare1 = f === ascending || f === descending ? f : zero;
+			compare2 = f;
+			delta = f;
+		}
+		function left(a, x, lo = 0, hi = a.length) {
+			if (lo < hi) {
+				if (compare1(x, x) !== 0) return hi;
+				do {
+					const mid = lo + hi >>> 1;
+					if (compare2(a[mid], x) < 0) lo = mid + 1;
+					else hi = mid;
+				} while (lo < hi);
+			}
+			return lo;
+		}
+		function right(a, x, lo = 0, hi = a.length) {
+			if (lo < hi) {
+				if (compare1(x, x) !== 0) return hi;
+				do {
+					const mid = lo + hi >>> 1;
+					if (compare2(a[mid], x) <= 0) lo = mid + 1;
+					else hi = mid;
+				} while (lo < hi);
+			}
+			return lo;
+		}
+		function center(a, x, lo = 0, hi = a.length) {
+			const i = left(a, x, lo, hi - 1);
+			return i > lo && delta(a[i - 1], x) > -delta(a[i], x) ? i - 1 : i;
+		}
+		return {
+			left,
+			center,
+			right
+		};
+	}
+	function zero() {
+		return 0;
+	}
+	function number$1(x) {
+		return x === null ? NaN : +x;
+	}
+	var ascendingBisect = bisector(ascending);
+	var bisectRight = ascendingBisect.right;
+	ascendingBisect.left;
+	bisector(number$1).center;
+	Array.prototype.slice;
+	var e10 = Math.sqrt(50);
+	var e5 = Math.sqrt(10);
+	var e2 = Math.sqrt(2);
+	function tickSpec(start, stop, count) {
+		const step = (stop - start) / Math.max(0, count), power = Math.floor(Math.log10(step)), error = step / Math.pow(10, power), factor = error >= e10 ? 10 : error >= e5 ? 5 : error >= e2 ? 2 : 1;
+		let i1, i2, inc;
+		if (power < 0) {
+			inc = Math.pow(10, -power) / factor;
+			i1 = Math.round(start * inc);
+			i2 = Math.round(stop * inc);
+			if (i1 / inc < start) ++i1;
+			if (i2 / inc > stop) --i2;
+			inc = -inc;
+		} else {
+			inc = Math.pow(10, power) * factor;
+			i1 = Math.round(start / inc);
+			i2 = Math.round(stop / inc);
+			if (i1 * inc < start) ++i1;
+			if (i2 * inc > stop) --i2;
+		}
+		if (i2 < i1 && .5 <= count && count < 2) return tickSpec(start, stop, count * 2);
+		return [
+			i1,
+			i2,
+			inc
+		];
+	}
+	function ticks(start, stop, count) {
+		stop = +stop, start = +start, count = +count;
+		if (!(count > 0)) return [];
+		if (start === stop) return [start];
+		const reverse = stop < start, [i1, i2, inc] = reverse ? tickSpec(stop, start, count) : tickSpec(start, stop, count);
+		if (!(i2 >= i1)) return [];
+		const n = i2 - i1 + 1, ticks = new Array(n);
+		if (reverse) {
+			if (inc < 0) for (let i = 0; i < n; ++i) ticks[i] = (i2 - i) / -inc;
+			else for (let i = 0; i < n; ++i) ticks[i] = (i2 - i) * inc;
+		} else if (inc < 0) for (let i = 0; i < n; ++i) ticks[i] = (i1 + i) / -inc;
+		else for (let i = 0; i < n; ++i) ticks[i] = (i1 + i) * inc;
+		return ticks;
+	}
+	function tickIncrement(start, stop, count) {
+		stop = +stop, start = +start, count = +count;
+		return tickSpec(start, stop, count)[2];
+	}
+	function tickStep(start, stop, count) {
+		stop = +stop, start = +start, count = +count;
+		const reverse = stop < start, inc = reverse ? tickIncrement(stop, start, count) : tickIncrement(start, stop, count);
+		return (reverse ? -1 : 1) * (inc < 0 ? 1 / -inc : inc);
+	}
+	// node_modules/d3-scale/src/init.js
+	function initRange(domain, range) {
+		switch (arguments.length) {
+			case 0: break;
+			case 1:
+				this.range(domain);
+				break;
+			default: this.range(range).domain(domain);
+		}
+		return this;
+	}
+	// node_modules/d3-scale/src/constant.js
+	function constants(x) {
+		return function() {
+			return x;
+		};
+	}
+	// node_modules/d3-scale/src/number.js
+	function number(x) {
+		return +x;
+	}
+	// node_modules/d3-scale/src/continuous.js
+	var unit = [0, 1];
+	function identity$1(x) {
+		return x;
+	}
+	function normalize(a, b) {
+		return (b -= a = +a) ? function(x) {
+			return (x - a) / b;
+		} : constants(isNaN(b) ? NaN : .5);
+	}
+	function clamper(a, b) {
+		var t;
+		if (a > b) t = a, a = b, b = t;
+		return function(x) {
+			return Math.max(a, Math.min(b, x));
+		};
+	}
+	function bimap(domain, range, interpolate) {
+		var d0 = domain[0], d1 = domain[1], r0 = range[0], r1 = range[1];
+		if (d1 < d0) d0 = normalize(d1, d0), r0 = interpolate(r1, r0);
+		else d0 = normalize(d0, d1), r0 = interpolate(r0, r1);
+		return function(x) {
+			return r0(d0(x));
+		};
+	}
+	function polymap(domain, range, interpolate) {
+		var j = Math.min(domain.length, range.length) - 1, d = new Array(j), r = new Array(j), i = -1;
+		if (domain[j] < domain[0]) {
+			domain = domain.slice().reverse();
+			range = range.slice().reverse();
+		}
+		while (++i < j) {
+			d[i] = normalize(domain[i], domain[i + 1]);
+			r[i] = interpolate(range[i], range[i + 1]);
+		}
+		return function(x) {
+			var i = bisectRight(domain, x, 1, j) - 1;
+			return r[i](d[i](x));
+		};
+	}
+	function copy(source, target) {
+		return target.domain(source.domain()).range(source.range()).interpolate(source.interpolate()).clamp(source.clamp()).unknown(source.unknown());
+	}
+	function transformer() {
+		var domain = unit, range = unit, interpolate = value, transform, untransform, unknown, clamp = identity$1, piecewise, output, input;
+		function rescale() {
+			var n = Math.min(domain.length, range.length);
+			if (clamp !== identity$1) clamp = clamper(domain[0], domain[n - 1]);
+			piecewise = n > 2 ? polymap : bimap;
+			output = input = null;
+			return scale;
+		}
+		function scale(x) {
+			return x == null || isNaN(x = +x) ? unknown : (output || (output = piecewise(domain.map(transform), range, interpolate)))(transform(clamp(x)));
+		}
+		scale.invert = function(y) {
+			return clamp(untransform((input || (input = piecewise(range, domain.map(transform), number$2)))(y)));
+		};
+		scale.domain = function(_) {
+			return arguments.length ? (domain = Array.from(_, number), rescale()) : domain.slice();
+		};
+		scale.range = function(_) {
+			return arguments.length ? (range = Array.from(_), rescale()) : range.slice();
+		};
+		scale.rangeRound = function(_) {
+			return range = Array.from(_), interpolate = round, rescale();
+		};
+		scale.clamp = function(_) {
+			return arguments.length ? (clamp = _ ? true : identity$1, rescale()) : clamp !== identity$1;
+		};
+		scale.interpolate = function(_) {
+			return arguments.length ? (interpolate = _, rescale()) : interpolate;
+		};
+		scale.unknown = function(_) {
+			return arguments.length ? (unknown = _, scale) : unknown;
+		};
+		return function(t, u) {
+			transform = t, untransform = u;
+			return rescale();
+		};
+	}
+	function continuous() {
+		return transformer()(identity$1, identity$1);
+	}
+	// node_modules/d3-format/dist/d3-format.mjs
+	function formatDecimal(x) {
+		return Math.abs(x = Math.round(x)) >= 1e21 ? x.toLocaleString("en").replace(/,/g, "") : x.toString(10);
+	}
+	function formatDecimalParts(x, p) {
+		if (!isFinite(x) || x === 0) return null;
+		var i = (x = p ? x.toExponential(p - 1) : x.toExponential()).indexOf("e"), coefficient = x.slice(0, i);
+		return [coefficient.length > 1 ? coefficient[0] + coefficient.slice(2) : coefficient, +x.slice(i + 1)];
+	}
+	function exponent(x) {
+		return x = formatDecimalParts(Math.abs(x)), x ? x[1] : NaN;
+	}
+	function formatGroup(grouping, thousands) {
+		return function(value, width) {
+			var i = value.length, t = [], j = 0, g = grouping[0], length = 0;
+			while (i > 0 && g > 0) {
+				if (length + g + 1 > width) g = Math.max(1, width - length);
+				t.push(value.substring(i -= g, i + g));
+				if ((length += g + 1) > width) break;
+				g = grouping[j = (j + 1) % grouping.length];
+			}
+			return t.reverse().join(thousands);
+		};
+	}
+	function formatNumerals(numerals) {
+		return function(value) {
+			return value.replace(/[0-9]/g, function(i) {
+				return numerals[+i];
+			});
+		};
+	}
+	var re = /^(?:(.)?([<>=^]))?([+\-( ])?([$#])?(0)?(\d+)?(,)?(\.\d+)?(~)?([a-z%])?$/i;
+	function formatSpecifier(specifier) {
+		if (!(match = re.exec(specifier))) throw new Error("invalid format: " + specifier);
+		var match;
+		return new FormatSpecifier({
+			fill: match[1],
+			align: match[2],
+			sign: match[3],
+			symbol: match[4],
+			zero: match[5],
+			width: match[6],
+			comma: match[7],
+			precision: match[8] && match[8].slice(1),
+			trim: match[9],
+			type: match[10]
+		});
+	}
+	formatSpecifier.prototype = FormatSpecifier.prototype;
+	function FormatSpecifier(specifier) {
+		this.fill = specifier.fill === void 0 ? " " : specifier.fill + "";
+		this.align = specifier.align === void 0 ? ">" : specifier.align + "";
+		this.sign = specifier.sign === void 0 ? "-" : specifier.sign + "";
+		this.symbol = specifier.symbol === void 0 ? "" : specifier.symbol + "";
+		this.zero = !!specifier.zero;
+		this.width = specifier.width === void 0 ? void 0 : +specifier.width;
+		this.comma = !!specifier.comma;
+		this.precision = specifier.precision === void 0 ? void 0 : +specifier.precision;
+		this.trim = !!specifier.trim;
+		this.type = specifier.type === void 0 ? "" : specifier.type + "";
+	}
+	FormatSpecifier.prototype.toString = function() {
+		return this.fill + this.align + this.sign + this.symbol + (this.zero ? "0" : "") + (this.width === void 0 ? "" : Math.max(1, this.width | 0)) + (this.comma ? "," : "") + (this.precision === void 0 ? "" : "." + Math.max(0, this.precision | 0)) + (this.trim ? "~" : "") + this.type;
+	};
+	function formatTrim(s) {
+		out: for (var n = s.length, i = 1, i0 = -1, i1; i < n; ++i) switch (s[i]) {
+			case ".":
+				i0 = i1 = i;
+				break;
+			case "0":
+				if (i0 === 0) i0 = i;
+				i1 = i;
+				break;
+			default:
+				if (!+s[i]) break out;
+				if (i0 > 0) i0 = 0;
+		}
+		return i0 > 0 ? s.slice(0, i0) + s.slice(i1 + 1) : s;
+	}
+	var prefixExponent;
+	function formatPrefixAuto(x, p) {
+		var d = formatDecimalParts(x, p);
+		if (!d) return prefixExponent = void 0, x.toPrecision(p);
+		var coefficient = d[0], exponent = d[1], i = exponent - (prefixExponent = Math.max(-8, Math.min(8, Math.floor(exponent / 3))) * 3) + 1, n = coefficient.length;
+		return i === n ? coefficient : i > n ? coefficient + new Array(i - n + 1).join("0") : i > 0 ? coefficient.slice(0, i) + "." + coefficient.slice(i) : "0." + new Array(1 - i).join("0") + formatDecimalParts(x, Math.max(0, p + i - 1))[0];
+	}
+	function formatRounded(x, p) {
+		var d = formatDecimalParts(x, p);
+		if (!d) return x + "";
+		var coefficient = d[0], exponent = d[1];
+		return exponent < 0 ? "0." + new Array(-exponent).join("0") + coefficient : coefficient.length > exponent + 1 ? coefficient.slice(0, exponent + 1) + "." + coefficient.slice(exponent + 1) : coefficient + new Array(exponent - coefficient.length + 2).join("0");
+	}
+	var formatTypes = {
+		"%": (x, p) => (x * 100).toFixed(p),
+		"b": (x) => Math.round(x).toString(2),
+		"c": (x) => x + "",
+		"d": formatDecimal,
+		"e": (x, p) => x.toExponential(p),
+		"f": (x, p) => x.toFixed(p),
+		"g": (x, p) => x.toPrecision(p),
+		"o": (x) => Math.round(x).toString(8),
+		"p": (x, p) => formatRounded(x * 100, p),
+		"r": formatRounded,
+		"s": formatPrefixAuto,
+		"X": (x) => Math.round(x).toString(16).toUpperCase(),
+		"x": (x) => Math.round(x).toString(16)
+	};
+	function identity(x) {
+		return x;
+	}
+	var map = Array.prototype.map;
+	var prefixes = [
+		"y",
+		"z",
+		"a",
+		"f",
+		"p",
+		"n",
+		"µ",
+		"m",
+		"",
+		"k",
+		"M",
+		"G",
+		"T",
+		"P",
+		"E",
+		"Z",
+		"Y"
+	];
+	function formatLocale(locale) {
+		var group = locale.grouping === void 0 || locale.thousands === void 0 ? identity : formatGroup(map.call(locale.grouping, Number), locale.thousands + ""), currencyPrefix = locale.currency === void 0 ? "" : locale.currency[0] + "", currencySuffix = locale.currency === void 0 ? "" : locale.currency[1] + "", decimal = locale.decimal === void 0 ? "." : locale.decimal + "", numerals = locale.numerals === void 0 ? identity : formatNumerals(map.call(locale.numerals, String)), percent = locale.percent === void 0 ? "%" : locale.percent + "", minus = locale.minus === void 0 ? "−" : locale.minus + "", nan = locale.nan === void 0 ? "NaN" : locale.nan + "";
+		function newFormat(specifier, options) {
+			specifier = formatSpecifier(specifier);
+			var fill = specifier.fill, align = specifier.align, sign = specifier.sign, symbol = specifier.symbol, zero = specifier.zero, width = specifier.width, comma = specifier.comma, precision = specifier.precision, trim = specifier.trim, type = specifier.type;
+			if (type === "n") comma = true, type = "g";
+			else if (!formatTypes[type]) precision === void 0 && (precision = 12), trim = true, type = "g";
+			if (zero || fill === "0" && align === "=") zero = true, fill = "0", align = "=";
+			var prefix = (options && options.prefix !== void 0 ? options.prefix : "") + (symbol === "$" ? currencyPrefix : symbol === "#" && /[boxX]/.test(type) ? "0" + type.toLowerCase() : ""), suffix = (symbol === "$" ? currencySuffix : /[%p]/.test(type) ? percent : "") + (options && options.suffix !== void 0 ? options.suffix : "");
+			var formatType = formatTypes[type], maybeSuffix = /[defgprs%]/.test(type);
+			precision = precision === void 0 ? 6 : /[gprs]/.test(type) ? Math.max(1, Math.min(21, precision)) : Math.max(0, Math.min(20, precision));
+			function format(value) {
+				var valuePrefix = prefix, valueSuffix = suffix, i, n, c;
+				if (type === "c") {
+					valueSuffix = formatType(value) + valueSuffix;
+					value = "";
+				} else {
+					value = +value;
+					var valueNegative = value < 0 || 1 / value < 0;
+					value = isNaN(value) ? nan : formatType(Math.abs(value), precision);
+					if (trim) value = formatTrim(value);
+					if (valueNegative && +value === 0 && sign !== "+") valueNegative = false;
+					valuePrefix = (valueNegative ? sign === "(" ? sign : minus : sign === "-" || sign === "(" ? "" : sign) + valuePrefix;
+					valueSuffix = (type === "s" && !isNaN(value) && prefixExponent !== void 0 ? prefixes[8 + prefixExponent / 3] : "") + valueSuffix + (valueNegative && sign === "(" ? ")" : "");
+					if (maybeSuffix) {
+						i = -1, n = value.length;
+						while (++i < n) if (c = value.charCodeAt(i), 48 > c || c > 57) {
+							valueSuffix = (c === 46 ? decimal + value.slice(i + 1) : value.slice(i)) + valueSuffix;
+							value = value.slice(0, i);
+							break;
+						}
+					}
+				}
+				if (comma && !zero) value = group(value, 1e400);
+				var length = valuePrefix.length + value.length + valueSuffix.length, padding = length < width ? new Array(width - length + 1).join(fill) : "";
+				if (comma && zero) value = group(padding + value, padding.length ? width - valueSuffix.length : 1e400), padding = "";
+				switch (align) {
+					case "<":
+						value = valuePrefix + value + valueSuffix + padding;
+						break;
+					case "=":
+						value = valuePrefix + padding + value + valueSuffix;
+						break;
+					case "^":
+						value = padding.slice(0, length = padding.length >> 1) + valuePrefix + value + valueSuffix + padding.slice(length);
+						break;
+					default: value = padding + valuePrefix + value + valueSuffix;
+				}
+				return numerals(value);
+			}
+			format.toString = function() {
+				return specifier + "";
+			};
+			return format;
+		}
+		function formatPrefix(specifier, value) {
+			var e = Math.max(-8, Math.min(8, Math.floor(exponent(value) / 3))) * 3, k = Math.pow(10, -e), f = newFormat((specifier = formatSpecifier(specifier), specifier.type = "f", specifier), { suffix: prefixes[8 + e / 3] });
+			return function(value) {
+				return f(k * value);
+			};
+		}
+		return {
+			format: newFormat,
+			formatPrefix
+		};
+	}
+	var locale;
+	var format;
+	var formatPrefix;
+	defaultLocale({
+		thousands: ",",
+		grouping: [3],
+		currency: ["$", ""]
+	});
+	function defaultLocale(definition) {
+		locale = formatLocale(definition);
+		format = locale.format;
+		formatPrefix = locale.formatPrefix;
+		return locale;
+	}
+	function precisionFixed(step) {
+		return Math.max(0, -exponent(Math.abs(step)));
+	}
+	function precisionPrefix(step, value) {
+		return Math.max(0, Math.max(-8, Math.min(8, Math.floor(exponent(value) / 3))) * 3 - exponent(Math.abs(step)));
+	}
+	function precisionRound(step, max) {
+		step = Math.abs(step), max = Math.abs(max) - step;
+		return Math.max(0, exponent(max) - exponent(step)) + 1;
+	}
+	// node_modules/d3-scale/src/tickFormat.js
+	function tickFormat(start, stop, count, specifier) {
+		var step = tickStep(start, stop, count), precision;
+		specifier = formatSpecifier(specifier == null ? ",f" : specifier);
+		switch (specifier.type) {
+			case "s":
+				var value = Math.max(Math.abs(start), Math.abs(stop));
+				if (specifier.precision == null && !isNaN(precision = precisionPrefix(step, value))) specifier.precision = precision;
+				return formatPrefix(specifier, value);
+			case "":
+			case "e":
+			case "g":
+			case "p":
+			case "r":
+				if (specifier.precision == null && !isNaN(precision = precisionRound(step, Math.max(Math.abs(start), Math.abs(stop))))) specifier.precision = precision - (specifier.type === "e");
+				break;
+			case "f":
+			case "%": if (specifier.precision == null && !isNaN(precision = precisionFixed(step))) specifier.precision = precision - (specifier.type === "%") * 2;
+		}
+		return format(specifier);
+	}
+	// node_modules/d3-scale/src/linear.js
+	function linearish(scale) {
+		var domain = scale.domain;
+		scale.ticks = function(count) {
+			var d = domain();
+			return ticks(d[0], d[d.length - 1], count == null ? 10 : count);
+		};
+		scale.tickFormat = function(count, specifier) {
+			var d = domain();
+			return tickFormat(d[0], d[d.length - 1], count == null ? 10 : count, specifier);
+		};
+		scale.nice = function(count) {
+			if (count == null) count = 10;
+			var d = domain();
+			var i0 = 0;
+			var i1 = d.length - 1;
+			var start = d[i0];
+			var stop = d[i1];
+			var prestep;
+			var step;
+			var maxIter = 10;
+			if (stop < start) {
+				step = start, start = stop, stop = step;
+				step = i0, i0 = i1, i1 = step;
+			}
+			while (maxIter-- > 0) {
+				step = tickIncrement(start, stop, count);
+				if (step === prestep) {
+					d[i0] = start;
+					d[i1] = stop;
+					return domain(d);
+				} else if (step > 0) {
+					start = Math.floor(start / step) * step;
+					stop = Math.ceil(stop / step) * step;
+				} else if (step < 0) {
+					start = Math.ceil(start * step) / step;
+					stop = Math.floor(stop * step) / step;
+				} else break;
+				prestep = step;
+			}
+			return scale;
+		};
+		return scale;
+	}
+	function linear() {
+		var scale = continuous();
+		scale.copy = function() {
+			return copy(scale, linear());
+		};
+		initRange.apply(scale, arguments);
+		return linearish(scale);
+	}
+	// node_modules/d3-shape/src/constant.js
+	function constant_default(x) {
+		return function constant() {
+			return x;
+		};
+	}
+	// node_modules/d3-path/dist/d3-path.mjs
+	var pi = Math.PI;
+	var tau = 2 * pi;
+	var epsilon = 1e-6;
+	var tauEpsilon = tau - epsilon;
+	function append(strings) {
+		this._ += strings[0];
+		for (let i = 1, n = strings.length; i < n; ++i) this._ += arguments[i] + strings[i];
+	}
+	function appendRound(digits) {
+		let d = Math.floor(digits);
+		if (!(d >= 0)) throw new Error(`invalid digits: ${digits}`);
+		if (d > 15) return append;
+		const k = 10 ** d;
+		return function(strings) {
+			this._ += strings[0];
+			for (let i = 1, n = strings.length; i < n; ++i) this._ += Math.round(arguments[i] * k) / k + strings[i];
+		};
+	}
+	function equal(x0, y0, x1, y1) {
+		return x0 === x1 && y0 === y1;
+	}
+	function equalRound(digits) {
+		const d = Math.floor(digits);
+		if (!(d <= 15)) return equal;
+		const k = 10 ** d;
+		const r = function(value) {
+			return Math.round(value * k);
+		};
+		return function(x0, y0, x1, y1) {
+			return r(x0) === r(x1) && r(y0) === r(y1);
+		};
+	}
+	var Path = class {
+		constructor(digits) {
+			this._x0 = this._y0 = this._x1 = this._y1 = null;
+			this._ = "";
+			this._append = digits == null ? append : appendRound(digits);
+			this._equal = digits == null ? equal : equalRound(digits);
+		}
+		moveTo(x, y) {
+			this._append`M${this._x0 = this._x1 = +x},${this._y0 = this._y1 = +y}`;
+		}
+		closePath() {
+			if (this._x1 !== null) {
+				this._x1 = this._x0, this._y1 = this._y0;
+				this._append`Z`;
+			}
+		}
+		lineTo(x, y) {
+			this._append`L${this._x1 = +x},${this._y1 = +y}`;
+		}
+		quadraticCurveTo(x1, y1, x, y) {
+			this._append`Q${+x1},${+y1},${this._x1 = +x},${this._y1 = +y}`;
+		}
+		bezierCurveTo(x1, y1, x2, y2, x, y) {
+			this._append`C${+x1},${+y1},${+x2},${+y2},${this._x1 = +x},${this._y1 = +y}`;
+		}
+		arcTo(x1, y1, x2, y2, r) {
+			x1 = +x1, y1 = +y1, x2 = +x2, y2 = +y2, r = +r;
+			if (r < 0) throw new Error(`negative radius: ${r}`);
+			let x0 = this._x1, y0 = this._y1, x21 = x2 - x1, y21 = y2 - y1, x01 = x0 - x1, y01 = y0 - y1, l01_2 = x01 * x01 + y01 * y01;
+			if (this._x1 === null) this._append`M${this._x1 = x1},${this._y1 = y1}`;
+			else if (!(l01_2 > epsilon));
+			else if (!(Math.abs(y01 * x21 - y21 * x01) > epsilon) || !r) this._append`L${this._x1 = x1},${this._y1 = y1}`;
+			else {
+				let x20 = x2 - x0, y20 = y2 - y0, l21_2 = x21 * x21 + y21 * y21, l20_2 = x20 * x20 + y20 * y20, l21 = Math.sqrt(l21_2), l01 = Math.sqrt(l01_2), l = r * Math.tan((pi - Math.acos((l21_2 + l01_2 - l20_2) / (2 * l21 * l01))) / 2), t01 = l / l01, t21 = l / l21;
+				if (Math.abs(t01 - 1) > epsilon) this._append`L${x1 + t01 * x01},${y1 + t01 * y01}`;
+				this._append`A${r},${r},0,0,${+(y01 * x20 > x01 * y20)},${this._x1 = x1 + t21 * x21},${this._y1 = y1 + t21 * y21}`;
+			}
+		}
+		arc(x, y, r, a0, a1, ccw) {
+			x = +x, y = +y, r = +r, ccw = !!ccw;
+			if (r < 0) throw new Error(`negative radius: ${r}`);
+			let dx = r * Math.cos(a0), dy = r * Math.sin(a0), x0 = x + dx, y0 = y + dy, cw = 1 ^ ccw, da = ccw ? a0 - a1 : a1 - a0;
+			if (this._x1 === null) this._append`M${x0},${y0}`;
+			else if (Math.abs(this._x1 - x0) > epsilon || Math.abs(this._y1 - y0) > epsilon) this._append`L${x0},${y0}`;
+			if (!r) return;
+			if (da < 0) da = da % tau + tau;
+			if (da > tauEpsilon) this._append`A${r},${r},0,1,${cw},${x - dx},${y - dy}A${r},${r},0,1,${cw},${this._x1 = x0},${this._y1 = y0}`;
+			else if (da > epsilon) {
+				const x1 = x + r * Math.cos(a1);
+				const y1 = y + r * Math.sin(a1);
+				if (da >= pi && this._equal(x0, y0, x1, y1)) {
+					da /= 2;
+					let a00 = a0 + da;
+					this._append`A${r},${r},0,${+(da >= pi)},${cw},${x + r * Math.cos(a00)},${y + r * Math.sin(a00)}`;
+				}
+				this._append`A${r},${r},0,${+(da >= pi)},${cw},${this._x1 = x1},${this._y1 = y1}`;
+			}
+		}
+		rect(x, y, w, h) {
+			this._append`M${this._x0 = this._x1 = +x},${this._y0 = this._y1 = +y}h${w = +w}v${+h}h${-w}Z`;
+		}
+		toString() {
+			return this._;
+		}
+	};
+	function path() {
+		return new Path();
+	}
+	path.prototype = Path.prototype;
+	// node_modules/d3-shape/src/path.js
+	function withPath(shape) {
+		let digits = 3;
+		shape.digits = function(_) {
+			if (!arguments.length) return digits;
+			if (_ == null) digits = null;
+			else {
+				const d = Math.floor(_);
+				if (!(d >= 0)) throw new RangeError(`invalid digits: ${_}`);
+				digits = d;
+			}
+			return shape;
+		};
+		return () => new Path(digits);
+	}
+	// node_modules/d3-shape/src/array.js
+	var slice = Array.prototype.slice;
+	// node_modules/d3-shape/src/point.js
+	function x(p) {
+		return p[0];
+	}
+	function y(p) {
+		return p[1];
+	}
+	// node_modules/d3-shape/src/curve/bump.js
+	var Bump = class {
+		constructor(context, x) {
+			this._context = context;
+			this._x = x;
+		}
+		areaStart() {
+			this._line = 0;
+		}
+		areaEnd() {
+			this._line = NaN;
+		}
+		lineStart() {
+			this._point = 0;
+		}
+		lineEnd() {
+			if (this._line || this._line !== 0 && this._point === 1) this._context.closePath();
+			this._line = 1 - this._line;
+		}
+		point(x, y) {
+			x = +x, y = +y;
+			switch (this._point) {
+				case 0:
+					this._point = 1;
+					if (this._line) this._context.lineTo(x, y);
+					else this._context.moveTo(x, y);
+					break;
+				case 1: this._point = 2;
+				default: if (this._x) this._context.bezierCurveTo(this._x0 = (this._x0 + x) / 2, this._y0, this._x0, y, x, y);
+				else this._context.bezierCurveTo(this._x0, this._y0 = (this._y0 + y) / 2, x, this._y0, x, y);
+			}
+			this._x0 = x, this._y0 = y;
+		}
+	};
+	function bumpX(context) {
+		return new Bump(context, true);
+	}
+	// node_modules/d3-shape/src/link.js
+	function linkSource(d) {
+		return d.source;
+	}
+	function linkTarget(d) {
+		return d.target;
+	}
+	function link(curve) {
+		let source = linkSource, target = linkTarget, x$1 = x, y$1 = y, context = null, output = null, path = withPath(link);
+		function link() {
+			let buffer;
+			const argv = slice.call(arguments);
+			const s = source.apply(this, argv);
+			const t = target.apply(this, argv);
+			if (context == null) output = curve(buffer = path());
+			output.lineStart();
+			argv[0] = s, output.point(+x$1.apply(this, argv), +y$1.apply(this, argv));
+			argv[0] = t, output.point(+x$1.apply(this, argv), +y$1.apply(this, argv));
+			output.lineEnd();
+			if (buffer) return output = null, buffer + "" || null;
+		}
+		link.source = function(_) {
+			return arguments.length ? (source = _, link) : source;
+		};
+		link.target = function(_) {
+			return arguments.length ? (target = _, link) : target;
+		};
+		link.x = function(_) {
+			return arguments.length ? (x$1 = typeof _ === "function" ? _ : constant_default(+_), link) : x$1;
+		};
+		link.y = function(_) {
+			return arguments.length ? (y$1 = typeof _ === "function" ? _ : constant_default(+_), link) : y$1;
+		};
+		link.context = function(_) {
+			return arguments.length ? (_ == null ? context = output = null : output = curve(context = _), link) : context;
+		};
+		return link;
+	}
+	function linkHorizontal() {
+		return link(bumpX);
+	}
+	// src/lib/lifelines/layout.ts
+	/** Ages used to estimate a missing birth from a child's, and a missing death from a birth. */
+	var FATHER_AGE = 32;
+	var MOTHER_AGE = 28;
+	var LIFESPAN = 62;
+	var NOT_PLACED = "Not placed";
+	function country(person) {
+		for (const e of [person.born, person.died]) {
+			const c = e?.place?.country;
+			if (c !== void 0 && c !== NOT_PLACED) return c;
+		}
+	}
+	/**
+	* The layout of the root and the ancestors with at most `maxGeneration` generations back
+	* (all when undefined).
+	*/
+	function layout(data, maxGeneration) {
+		const all = new Map(data.people.map((p) => [p.id, p]));
+		const within = (id) => {
+			if (id === void 0) return void 0;
+			const p = all.get(id);
+			return p !== void 0 && (maxGeneration === void 0 || p.generation <= maxGeneration) ? p : void 0;
+		};
+		const root = all.get(data.root);
+		if (root === void 0) return {
+			people: [],
+			byId: /* @__PURE__ */ new Map(),
+			links: [],
+			columns: 0,
+			top: data.year,
+			bottom: data.year - 100
+		};
+		const order = [];
+		const columnOf = /* @__PURE__ */ new Map();
+		const rangeOf = /* @__PURE__ */ new Map();
+		const again = [];
+		const childOf = /* @__PURE__ */ new Map();
+		let next = 0;
+		const walk = (p) => {
+			columnOf.set(p.id, NaN);
+			const placedParents = [];
+			const ranges = [];
+			let side = 0;
+			for (const [link, sign] of [[p.father, -1], [p.mother, 1]]) {
+				const parent = within(link?.id);
+				if (parent === void 0 || link === null) continue;
+				childOf.set(parent.id, [...childOf.get(parent.id) ?? [], p.id]);
+				if (columnOf.has(parent.id)) {
+					again.push({
+						child: p.id,
+						parent: parent.id,
+						label: link.label
+					});
+					continue;
+				}
+				placedParents.push(walk(parent));
+				const r = rangeOf.get(parent.id);
+				if (r !== void 0) ranges.push(r);
+				side += sign;
+			}
+			const column = placedParents.length === 0 ? next++ : placedParents.length === 2 ? ((placedParents[0] ?? 0) + (placedParents[1] ?? 0)) / 2 : (placedParents[0] ?? 0) - side * .5;
+			columnOf.set(p.id, column);
+			rangeOf.set(p.id, ranges.length ? [Math.min(...ranges.map((r) => r[0])), Math.max(...ranges.map((r) => r[1]))] : [column, column]);
+			order.push(p);
+			return column;
+		};
+		walk(root);
+		const spans = /* @__PURE__ */ new Map();
+		const byGeneration = [...order].sort((a, b) => a.generation - b.generation);
+		for (const p of byGeneration) {
+			const born = p.born === null ? void 0 : Math.round((p.born.low + p.born.high) / 2);
+			const died = p.died === null ? void 0 : Math.round((p.died.low + p.died.high) / 2);
+			const kids = (childOf.get(p.id) ?? []).map((c) => spans.get(c)).filter((s) => s !== void 0);
+			const firstChild = kids.length ? Math.min(...kids.map((s) => s.from)) : void 0;
+			const lastChild = kids.length ? Math.max(...kids.map((s) => s.from)) : void 0;
+			let from = born;
+			if (from === void 0 && firstChild !== void 0) from = firstChild - (p.sex === "F" ? MOTHER_AGE : FATHER_AGE);
+			if (from === void 0 && died !== void 0) from = died - LIFESPAN;
+			if (from === void 0) from = data.year - 30;
+			let to = died;
+			if (to === void 0) to = p.living ? data.year : Math.min(data.year, Math.max(from + LIFESPAN, (lastChild ?? from) + 1));
+			spans.set(p.id, {
+				from,
+				to: Math.max(to, from + 1),
+				fromKnown: p.born !== null && p.born.high - p.born.low <= 1,
+				toKnown: p.living || p.died !== null && p.died.high - p.died.low <= 1
+			});
+		}
+		const homes = /* @__PURE__ */ new Map();
+		for (const p of byGeneration) {
+			const kid = (childOf.get(p.id) ?? [])[0];
+			const first = country(p) ?? (kid === void 0 ? void 0 : homes.get(kid)?.first) ?? NOT_PLACED;
+			const bornIn = p.born?.place?.country;
+			const diedIn = p.died?.place?.country;
+			const voyage = p.moments.find((m) => m.kind === "voyage");
+			let h = { first: bornIn !== void 0 && bornIn !== NOT_PLACED ? bornIn : first };
+			if (voyage !== void 0) {
+				const arrived = p.moments.find((m) => m.kind === "voyage" && m.title === "Arrived")?.place?.country;
+				const later = arrived !== void 0 && arrived !== NOT_PLACED ? arrived : diedIn;
+				if (later !== void 0 && later !== NOT_PLACED && later !== h.first) h = {
+					...h,
+					later: {
+						year: voyage.year,
+						country: later,
+						voyage
+					}
+				};
+				else if (later === void 0 && h.first !== "United States") h = {
+					...h,
+					later: {
+						year: voyage.year,
+						country: "United States",
+						voyage
+					}
+				};
+			}
+			homes.set(p.id, h);
+		}
+		for (const p of [...byGeneration].reverse()) {
+			const h = homes.get(p.id);
+			if (h === void 0 || h.first !== NOT_PLACED) continue;
+			for (const link of [p.father, p.mother]) {
+				const ph = link === null ? void 0 : homes.get(link.id);
+				const c = ph?.later?.country ?? ph?.first;
+				if (c !== void 0 && c !== NOT_PLACED) {
+					homes.set(p.id, { first: c });
+					break;
+				}
+			}
+		}
+		const placed = [];
+		for (const p of order) {
+			const span = spans.get(p.id);
+			const column = columnOf.get(p.id);
+			if (span === void 0 || column === void 0) continue;
+			placed.push({
+				person: p,
+				column,
+				range: rangeOf.get(p.id) ?? [column, column],
+				span,
+				homes: homes.get(p.id) ?? { first: NOT_PLACED }
+			});
+		}
+		spread(placed);
+		const byId = new Map(placed.map((p) => [p.person.id, p]));
+		const rangeFor = (p, seenIds) => {
+			seenIds.add(p.person.id);
+			let lo = p.column;
+			let hi = p.column;
+			for (const link of [p.person.father, p.person.mother]) {
+				const q = link === null ? void 0 : byId.get(link.id);
+				if (q === void 0 || seenIds.has(q.person.id)) continue;
+				const [a, b] = rangeFor(q, seenIds);
+				lo = Math.min(lo, a);
+				hi = Math.max(hi, b);
+			}
+			return [lo, hi];
+		};
+		for (const p of placed) p.range = rangeFor(p, /* @__PURE__ */ new Set());
+		const links = [];
+		for (const child of placed) for (const link of [child.person.father, child.person.mother]) {
+			const parent = link === null ? void 0 : byId.get(link.id);
+			if (link === null || parent === void 0) continue;
+			links.push({
+				child,
+				parent,
+				label: link.label,
+				again: again.some((a) => a.child === child.person.id && a.parent === link.id)
+			});
+		}
+		const bottom = Math.min(...placed.map((p) => p.span.from));
+		return {
+			people: placed,
+			byId,
+			links,
+			columns: Math.ceil(Math.max(0, ...placed.map((p) => p.column)) + 1),
+			top: data.year,
+			bottom: Math.floor((bottom - 10) / 50) * 50
+		};
+	}
+	/** Years two bars in neighbouring columns must keep apart before they may share a column. */
+	var CLEAR = 3;
+	/**
+	* Moves bars right, left to right, until any two that share years are at least a column apart,
+	* so names beside the bars do not run into the next bar.
+	*/
+	function spread(placed) {
+		const sorted = [...placed].sort((a, b) => a.column - b.column);
+		const done = [];
+		for (const p of sorted) {
+			let column = p.column;
+			for (const q of done) if (q.column > column - 1 && p.span.from - CLEAR < q.span.to && q.span.from - CLEAR < p.span.to) column = Math.max(column, q.column + 1);
+			p.column = column;
+			done.push(p);
+		}
+	}
+	// src/lib/lifelines/lines.ts
+	/** The last word of a name, without bracketed variants. */
+	function surname(name) {
+		const words = name.replace(/\(.*?\)/g, "").replace(/\|.*?\|/g, "").trim().split(/\s+/);
+		return words[words.length - 1] ?? name;
+	}
+	/** A surname folded for comparison: case, accents and doubled letters set aside. */
+	function fold(s) {
+		return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/(.)\1/g, "$1");
+	}
+	/** The lines with at least `minGenerations` generations or `minPeople` people. `cx` gives a
+	* person's column centre in drawing units. */
+	function familyLines(lay, cx, column, minGenerations = 3, minPeople = 8) {
+		const parent = /* @__PURE__ */ new Map();
+		const find = (id) => {
+			let r = id;
+			while (parent.has(r)) r = parent.get(r) ?? r;
+			return r;
+		};
+		for (const p of lay.people) {
+			const f = p.person.father;
+			if (f === null) continue;
+			const father = lay.byId.get(f.id);
+			if (father === void 0 || father === p) continue;
+			if (fold(surname(father.person.name)) !== fold(surname(p.person.name))) continue;
+			const a = find(p.person.id);
+			const b = find(father.person.id);
+			if (a !== b) parent.set(b, a);
+		}
+		const groups = /* @__PURE__ */ new Map();
+		for (const p of lay.people) {
+			if (p.person.living && p.person.born === null) continue;
+			const root = find(p.person.id);
+			const g = groups.get(root) ?? [];
+			g.push(p);
+			groups.set(root, g);
+		}
+		const out = [];
+		for (const [root, members] of groups) {
+			const gens = new Set(members.map((m) => m.person.generation));
+			if (gens.size < minGenerations && members.length < minPeople) continue;
+			members.sort((a, b) => a.person.generation - b.person.generation);
+			const first = members[0];
+			if (first === void 0) continue;
+			const xs = members.map(cx);
+			out.push({
+				key: `l${out.length}`,
+				surname: surname(lay.byId.get(root)?.person.name ?? first.person.name),
+				people: members.map((m) => m.person.id),
+				x0: Math.min(...xs) - column / 2,
+				x1: Math.max(...xs) + column / 2,
+				from: Math.min(...members.map((m) => m.span.from)),
+				to: Math.max(...members.map((m) => m.span.to)),
+				generations: gens.size
+			});
+		}
+		return out.sort((a, b) => a.x0 - b.x0);
+	}
+	// src/lib/lifelines/svg.ts
+	var esc = (t) => t.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\"", "&quot;");
+	var n = (v) => (Math.round(v * 10) / 10).toString();
+	/** About how wide a run of text is, for fitting and collisions. */
+	var textWidth = (t, size) => t.length * size * .52;
+	/** The countries in a fixed order (most people first), so the page and posters agree. */
+	function countryOrder(data) {
+		const count = /* @__PURE__ */ new Map();
+		for (const p of data.people) {
+			const c = p.born?.place?.country ?? p.died?.place?.country;
+			if (c !== void 0 && c !== "Not placed") count.set(c, (count.get(c) ?? 0) + 1);
+		}
+		return [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c]) => c);
+	}
+	function yearText(e) {
+		if (e === null) return "?";
+		return e.low === e.high ? `${e.low}` : `c. ${Math.round((e.low + e.high) / 2)}`;
+	}
+	function years(p) {
+		if (p.person.living) return p.person.born === null ? "" : `born ${p.person.born.low}`;
+		if (p.person.born === null && p.person.died === null) return "";
+		return `${yearText(p.person.born)}–${p.person.died === null ? "" : yearText(p.person.died)}`;
+	}
+	/** The country a person was living in during `year`. */
+	function countryAt(p, year) {
+		const later = p.homes.later;
+		return later !== void 0 && year >= later.year ? later.country : p.homes.first;
+	}
+	/** Where an era or event reached this person, or null: alive then, and in one of its places.
+	* A country counts for the whole life; a town or county counts when the records place them
+	* there near those years (a residence or census within ten years, a birth up to fifteen years
+	* before, a death up to twenty-five years after). */
+	function reached(era, p) {
+		if (p.person.living && p.person.born === null) return null;
+		if (p.span.to < era.from || p.span.from > era.to) return null;
+		const home = countryAt(p, era.from);
+		if (era.places.length === 0) return home;
+		const near = [{
+			text: countryAt(p, era.from),
+			label: countryAt(p, era.from)
+		}, {
+			text: countryAt(p, era.to),
+			label: countryAt(p, era.to)
+		}];
+		const town = (text) => {
+			const parts = text.split(",").map((x) => x.trim()).filter((x) => x !== "");
+			return parts.find((x) => !/\d/.test(x)) ?? parts[parts.length - 1] ?? text;
+		};
+		for (const h of p.person.homes) if (h.year >= era.from - 10 && h.year <= era.to + 10) near.push({
+			text: `${h.place.text}, ${h.place.region ?? ""}`,
+			label: town(h.place.text)
+		});
+		const born = p.person.born;
+		if (born?.place && born.low >= era.from - 15 && born.low <= era.to) near.push({
+			text: `${born.place.text}, ${born.place.region ?? ""}`,
+			label: town(born.place.text)
+		});
+		const died = p.person.died;
+		if (died?.place && died.low >= era.from && died.low <= era.to + 25) near.push({
+			text: `${died.place.text}, ${died.place.region ?? ""}`,
+			label: town(died.place.text)
+		});
+		for (const want of era.places) {
+			const w = want.toLowerCase();
+			const hit = near.find((t) => t.text.toLowerCase() === w || t.text.toLowerCase().includes(w));
+			if (hit !== void 0) return hit.label;
+		}
+		return null;
+	}
+	function stack(items, top) {
+		let next = top;
+		return items.sort((a, b) => a.y - b.y).map((c) => {
+			const y = Math.max(c.y - c.height / 2, next);
+			next = y + c.height + 6;
+			return c.draw(y);
+		}).join("\n");
+	}
+	function image(pic, x, y, w, h, cls) {
+		return `<a href="${esc(pic.link)}" class="${cls}"><image href="${esc(pic.file)}" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" preserveAspectRatio="xMidYMid slice"><title>${esc(`${pic.title !== "" ? `${pic.title}. ` : ""}${pic.credit}`)}</title></image><rect class="frame" x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}"/></a>`;
+	}
+	/** The colour key: each country slot the chart uses, by name. */
+	function legendOf(data, lay) {
+		const countries = countryOrder(data);
+		const slot = (c) => {
+			const i = countries.indexOf(c);
+			return i < 0 || i >= 7 ? 7 : i;
+		};
+		return [...new Set(lay.people.flatMap((p) => [slot(p.homes.first), ...p.homes.later === void 0 ? [] : [slot(p.homes.later.country)]]))].sort((a, b) => a - b).map((i) => ({
+			slot: i,
+			label: i === 7 ? "Other or not placed" : countries[i] ?? ""
+		}));
+	}
+	/** A crop box in image pixels at 3:4, around the head: the stored crop, else the picture's top. */
+	function portraitBox(p) {
+		const aspect = .75;
+		let { x, y, w, h } = p.crop === null ? {
+			x: 0,
+			y: 0,
+			w: p.width,
+			h: p.height
+		} : {
+			x: p.crop.x / 1e3 * p.width,
+			y: p.crop.y / 1e3 * p.height,
+			w: p.crop.w / 1e3 * p.width,
+			h: p.crop.h / 1e3 * p.height
+		};
+		const cxm = x + w / 2;
+		const cym = p.crop === null ? y : y + h / 2;
+		if (w / h > aspect) h = w / aspect;
+		else w = h * aspect;
+		if (w > p.width) {
+			w = p.width;
+			h = w / aspect;
+		}
+		if (h > p.height) {
+			h = p.height;
+			w = h * aspect;
+		}
+		x = Math.min(Math.max(cxm - w / 2, 0), p.width - w);
+		y = p.crop === null ? 0 : Math.min(Math.max(cym - h / 2, 0), p.height - h);
+		return {
+			x,
+			y,
+			w,
+			h
+		};
+	}
+	/** The chart. `attrs` goes on the root `<svg>` element. */
+	function draw(data, style, attrs = "") {
+		const lay = layout(data, style.generations);
+		const web = style.only === void 0;
+		const show = (level) => style.only === void 0 || level <= style.only;
+		const countries = countryOrder(data);
+		const slot = (c) => {
+			const i = countries.indexOf(c);
+			return i < 0 || i >= 7 ? 7 : i;
+		};
+		const { column: W, gutter: G } = style;
+		const chartTop = style.label * (web ? 7 : 6) + (style.title === void 0 ? 0 : style.label * 4);
+		const y = linear().domain([lay.top, lay.bottom]).range([chartTop, chartTop + (lay.top - lay.bottom) * style.year]);
+		const width = G * 2 + lay.columns * W;
+		const footer = style.label * (web ? 6 : 7);
+		const height = (y(lay.bottom) ?? 0) + footer;
+		const cx = (p) => G + (p.column + .5) * W;
+		const bar = Math.max(2, W * .26);
+		const out = [];
+		const push = (level, s) => {
+			if (show(level)) out.push(s);
+		};
+		const history = data.history;
+		if (style.title !== void 0) {
+			push(1, `<text class="title lod-1" x="${n(G)}" y="${n(style.label * 2.6)}" font-size="${n(style.label * 2.2)}">${esc(style.title)}</text>`);
+			const subtitle = `${lay.people.length} people${style.generations === void 0 ? "" : `, ${style.generations} generations`}, ${lay.bottom}–${lay.top}. Each bar is a life; the newest generation is at the top.`;
+			push(1, `<text class="subtitle lod-1" x="${n(G)}" y="${n(style.label * 4.2)}" font-size="${n(style.label * .9)}">${esc(subtitle)}</text>`);
+		}
+		const axis = [];
+		for (let yr = Math.ceil(lay.bottom / 50) * 50; yr <= lay.top; yr += 50) {
+			const yy = n(y(yr) ?? 0);
+			const major = yr % 100 === 0;
+			axis.push(`<line class="grid${major ? " major" : ""}" x1="${n(web ? 0 : G * .55)}" x2="${n(web ? width : width - G * .55)}" y1="${yy}" y2="${yy}"/>`);
+			if (!web) {
+				const fs = n(style.label * .85);
+				axis.push(`<text class="axis" x="2" y="${yy}" font-size="${fs}" dy="-0.3em">${yr}</text>`);
+				axis.push(`<text class="axis" x="${n(width - 2)}" y="${yy}" font-size="${fs}" text-anchor="end" dy="-0.3em">${yr}</text>`);
+			}
+		}
+		push(1, `<g class="lod-1">${axis.join("")}</g>`);
+		const left = [];
+		const right = [];
+		const webEras = [];
+		(history?.eras ?? []).forEach((era, i) => {
+			const where = lay.people.map((p) => [p, reached(era, p)]).filter((h) => h[1] !== null);
+			const hit = where.map(([p]) => p);
+			if (hit.length === 0) return;
+			const key = `e${i}`;
+			webEras.push({
+				key,
+				kind: "era",
+				from: era.from,
+				to: era.to,
+				x0: 0,
+				x1: 0,
+				title: era.title,
+				short: era.short,
+				note: era.note,
+				people: where.map(([p, place]) => ({
+					id: p.person.id,
+					place
+				}))
+			});
+			const x0 = G + Math.min(...hit.map((p) => p.column)) * W;
+			const x1 = G + (Math.max(...hit.map((p) => p.column)) + 1) * W;
+			const top = y(era.to + 1) ?? 0;
+			const bottom = y(era.from) ?? 0;
+			const h = Math.max(bottom - top, style.year * 2);
+			push(1, `<rect class="era lod-1" data-era="${key}" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(h)}"><title>${esc(`${era.title}, ${era.from}–${era.to}. ${era.note}`)}</title></rect><path class="era-edge lod-1" data-era="${key}" d="M${n(x0)} ${n(top)} H${n(x1)} M${n(x0)} ${n(top + h)} H${n(x1)}"/>`);
+			const last = webEras[webEras.length - 1];
+			if (last !== void 0 && last.key === key) {
+				last.x0 = x0;
+				last.x1 = x1;
+			}
+			if (web) return;
+			const textW = G * .8;
+			const noteLines = era.note === "" || !show(3) ? 0 : 3;
+			left.push({
+				y: top + h / 2,
+				height: style.label * 2.4 + noteLines * style.detail * 1.25,
+				draw: (yy) => {
+					const x = G * .08;
+					const parts = [
+						`<text class="era-title" x="${n(x)}" y="${n(yy + style.label)}" font-size="${n(style.label)}">${esc(era.title)}</text>`,
+						`<text class="era-years" x="${n(x)}" y="${n(yy + style.label * 2)}" font-size="${n(style.label * .75)}">${era.from === era.to ? era.from : `${era.from}–${era.to}`}</text>`,
+						`<path class="leader" d="M${n(x + textW)} ${n(yy + style.label * .6)} H${n(x0)} V${n(top + h / 2)}"/>`
+					];
+					if (noteLines > 0) parts.push(wrap(era.note, x, yy + style.label * 2.4 + style.detail * 1.3, textW, style.detail, "era-note lod-3", 3));
+					return parts.join("");
+				}
+			});
+		});
+		const curve = linkHorizontal();
+		for (const l of lay.links) {
+			if (l.again) continue;
+			if (l.child.person.living && l.child.person.born === null) continue;
+			const attrsOf = `data-child="${esc(l.child.person.id)}" data-parent="${esc(l.parent.person.id)}" data-label="${l.label}"`;
+			if (l.parent.person.living && l.parent.person.born === null) {
+				const d = curve({
+					source: [cx(l.parent), chartTop - style.label * .4],
+					target: [cx(l.child), y(l.child.span.to) ?? 0]
+				});
+				if (d !== null) push(1, `<path class="link ${l.label} lod-1" ${attrsOf} d="${d}"/>`);
+				continue;
+			}
+			const yb = y(l.child.span.from) ?? 0;
+			const parentEnd = y(Math.max(l.parent.span.from, Math.min(l.parent.span.to, l.child.span.from))) ?? 0;
+			const d = curve({
+				source: [cx(l.parent), parentEnd + style.year * .5],
+				target: [cx(l.child), yb]
+			});
+			if (d !== null) push(1, `<path class="link ${l.label} lod-1" ${attrsOf} d="${d}"/>`);
+		}
+		const markers = [];
+		const people = [];
+		const webMoments = [];
+		const voyagesByKey = /* @__PURE__ */ new Map();
+		for (const p of lay.people) {
+			const x = cx(p);
+			const living = p.person.living;
+			const yTo = y(p.span.to) ?? 0;
+			const yFrom = y(p.span.from) ?? 0;
+			const details = [
+				p.person.born?.place?.text === void 0 ? "" : `b. ${p.person.born.place.text}`,
+				p.person.occupation ?? "",
+				p.person.died?.place?.text === void 0 ? "" : `d. ${p.person.died.place.text}`
+			].filter((t) => t !== "");
+			const again = [];
+			for (const [rel, link] of [["father", p.person.father], ["mother", p.person.mother]]) {
+				const l = link === null ? void 0 : lay.links.find((k) => k.child === p && k.parent.person.id === link.id);
+				if (l?.again === true) again.push({
+					rel,
+					id: l.parent.person.id,
+					name: l.parent.person.name
+				});
+			}
+			if (web) {
+				const place = p.person.born?.place ?? p.person.died?.place ?? null;
+				people.push({
+					id: p.person.id,
+					x,
+					top: living && p.person.born === null ? p.person.generation <= 2 ? chartTop - style.label * 2.2 : y(Math.min(p.span.to, p.span.from + 60)) ?? yTo : yTo,
+					bottom: living && p.person.born === null ? p.person.generation <= 2 ? chartTop - style.label * .6 : yFrom : yFrom,
+					name: p.person.name,
+					years: years(p),
+					detail: details.join(" · "),
+					place: place === null ? "" : place.region === null ? place.country : `${place.region}, ${place.country}`,
+					gen: p.person.generation,
+					page: p.person.page ?? "",
+					estFrom: !p.span.fromKnown,
+					estTo: !p.span.toKnown && !living,
+					living,
+					from: p.span.from,
+					to: p.span.to,
+					portrait: p.person.portrait,
+					father: p.person.father,
+					mother: p.person.mother,
+					again
+				});
+			}
+			if (living && p.person.born === null) continue;
+			const later = p.homes.later;
+			const segs = later === void 0 ? [[
+				yTo,
+				yFrom,
+				p.homes.first
+			]] : [[
+				yTo,
+				y(later.year) ?? 0,
+				later.country
+			], [
+				y(later.year) ?? 0,
+				yFrom,
+				p.homes.first
+			]];
+			const parts = [];
+			for (const [a, b, c] of segs) parts.push(`<rect class="bar c${slot(c)}" x="${n(x - bar / 2)}" y="${n(a)}" width="${n(bar)}" height="${n(Math.max(b - a, 1))}" rx="${n(bar / 2)}"/>`);
+			const fade = Math.min(style.year * 8, yFrom - yTo);
+			if (!p.span.toKnown && !living) parts.push(`<rect class="est" data-est="to" x="${n(x - bar / 2 - .5)}" y="${n(yTo - .5)}" width="${n(bar + 1)}" height="${n(fade + .5)}" fill="url(#fade-down)"/>`);
+			if (!p.span.fromKnown) parts.push(`<rect class="est" data-est="from" x="${n(x - bar / 2 - .5)}" y="${n(yFrom - fade)}" width="${n(bar + 1)}" height="${n(fade + .5)}" fill="url(#fade-up)"/>`);
+			if (living) parts.push(`<path class="arrow" d="M${n(x - bar)} ${n(yTo + bar)} L${n(x)} ${n(yTo - bar * .4)} L${n(x + bar)} ${n(yTo + bar)}"/>`);
+			const tip = `${p.person.name}${years(p) === "" ? "" : `, ${years(p)}`}`;
+			const href = p.person.page ?? "";
+			push(1, `<a class="person lod-1" data-id="${esc(p.person.id)}"${href === "" || web ? "" : ` href="${esc(href)}"`}><title>${esc(tip)}</title>${parts.join("")}</a>`);
+			if (!web) {
+				const room = yFrom - yTo - style.year * 2;
+				const tx = x + bar / 2 + style.name * .25;
+				const ty = yTo + style.year;
+				const name = fit(`${p.person.name}  ${years(p)}`, room + style.year * 3, style.name);
+				if (name !== "") push(2, `<text class="name lod-2" font-size="${n(style.name)}" transform="translate(${n(tx)} ${n(ty)}) rotate(90)" dy="0.8em">${esc(name)}</text>`);
+				const used = textWidth(name, style.name) + style.name;
+				const detail = fit(details.join(" · "), room - used, style.detail);
+				if (detail !== "") push(3, `<text class="detail lod-3" font-size="${n(style.detail)}" transform="translate(${n(tx)} ${n(ty + used)}) rotate(90)" dy="1.1em">${esc(detail)}</text>`);
+			}
+			p.person.moments.forEach((m, mi) => {
+				if (m.kind === "voyage") return;
+				const ym = y(m.year) ?? 0;
+				const key = `${p.person.id}-${mi}`;
+				const shape = m.kind === "military" ? star(x, ym, Math.min(bar * 1.5, 6)) : field(x, ym, Math.min(bar * 1.3, 5));
+				const what = m.what ?? m.title;
+				markers.push(`<g class="moment ${m.kind} lod-1" data-moment="${esc(key)}"><title>${esc(`${p.person.name}: ${what}, ${m.year}`)}</title>${shape}</g>`);
+				webMoments.push({
+					key,
+					person: p.person.id,
+					kind: m.kind,
+					year: m.year,
+					x,
+					y: ym,
+					what: m.what ?? "",
+					note: m.note ?? "",
+					place: m.place?.text ?? "",
+					source: m.source ?? ""
+				});
+			});
+			const crossings = [];
+			for (const m of p.person.moments.filter((q) => q.kind === "voyage")) {
+				const same = crossings.find((c) => c.some((o) => Math.abs(o.year - m.year) <= 1));
+				if (same !== void 0) same.push(m);
+				else crossings.push([m]);
+			}
+			for (const c of crossings) {
+				const pic = c.flatMap((m) => m.pictures)[0];
+				const cites = c.flatMap((m) => m.cites);
+				const ship = history?.ships.find((sc) => cites.includes(sc.source))?.ship;
+				const note = c.map((m) => m.note).find((t) => t !== null && /ship|steamer|on the /i.test(t)) ?? c.map((m) => m.note).find((t) => t !== null) ?? null;
+				const town = (m) => m?.place?.text.split(",")[0]?.replace(/\s*\(.*\)$/, "").trim() ?? "";
+				const fromTown = town(c.find((m) => m.title === "Emigrated"));
+				const toTown = town(c.find((m) => m.title === "Arrived"));
+				const route = fromTown !== "" && toTown !== "" ? `${fromTown} → ${toTown}` : fromTown !== "" ? `from ${fromTown}` : toTown !== "" ? `to ${toTown}` : "";
+				const key = pic?.file ?? (ship === void 0 ? `${p.person.id}-${c[0]?.year ?? 0}` : `${ship}-${c[0]?.year ?? 0}`);
+				const year = Math.min(...c.map((m) => m.year));
+				const v = voyagesByKey.get(key);
+				if (v === void 0) voyagesByKey.set(key, {
+					year,
+					pic,
+					ship,
+					note,
+					route,
+					people: [p]
+				});
+				else {
+					v.people.push(p);
+					if (v.route === "") v.route = route;
+				}
+				push(1, `<g class="voyage-mark lod-1" data-voyage="${esc(key)}">${ship_(x, y(year) ?? 0, Math.min(bar * 1.4, 6))}</g>`);
+			}
+		}
+		const taken = web ? [] : [
+			{
+				x: -1e6,
+				y: -1e6,
+				w: 1e6 + G,
+				h: 2e6
+			},
+			{
+				x: width - G,
+				y: -1e6,
+				w: 1e6,
+				h: 2e6
+			},
+			{
+				x: -1e6,
+				y: -1e6,
+				w: 2e6,
+				h: 1e6 + chartTop
+			},
+			{
+				x: -1e6,
+				y: (y(lay.bottom) ?? 0) - style.label * 4.6,
+				w: 2e6,
+				h: 1e6
+			}
+		];
+		const bars = lay.people.filter((q) => !(q.person.living && q.person.born === null)).map((q) => ({
+			x: cx(q) - W * .5,
+			y: y(q.span.to) ?? 0,
+			w: W,
+			h: (y(q.span.from) ?? 0) - (y(q.span.to) ?? 0)
+		}));
+		const sorted = [...voyagesByKey.entries()].sort(([, a], [, b]) => (a.pic === void 0 ? 1 : 0) - (b.pic === void 0 ? 1 : 0) || a.year - b.year);
+		const webVoyages = [];
+		for (const [key, v] of sorted) {
+			const first = v.people[0];
+			if (first === void 0) continue;
+			const names = v.people.length > 2 ? `${first.person.name} and ${v.people.length - 1} others` : v.people.map((q) => q.person.name).join(" and ");
+			const yv = y(v.year) ?? 0;
+			if (web) {
+				webVoyages.push({
+					key,
+					year: v.year,
+					x: cx(first),
+					y: yv,
+					people: v.people.map((q) => q.person.id),
+					names,
+					ship: v.ship ?? "",
+					route: v.route,
+					note: v.note ?? "",
+					picture: v.pic ?? null
+				});
+				continue;
+			}
+			const w = v.pic === void 0 ? W * 6 : W * 7;
+			const h = v.pic === void 0 ? 0 : w * .62;
+			const title = v.ship === void 0 ? `Sailed ${v.year}` : `Sailed ${v.year}, ${v.ship.replace(/^SS /, "")}`;
+			const nameSize = style.detail;
+			const titleSize = style.name * .85;
+			const nameLines = Math.min(3, Math.ceil(textWidth(names, nameSize) / w));
+			const boxH = h + titleSize * 1.4 + nameLines * nameSize * 1.25 + (show(3) && v.route !== "" ? nameSize * 1.4 : 0);
+			const at = findSpace({
+				x: cx(first),
+				y: yv
+			}, w, boxH, [...bars, ...taken], W, style.year);
+			taken.push({
+				x: at.x - 2,
+				y: at.y - 2,
+				w: w + 4,
+				h: boxH + 4
+			});
+			const leaders = v.people.map((q) => `<path class="leader ship-leader" d="M${n(cx(q))} ${n(yv)} L${n(at.x + (cx(q) < at.x ? 0 : w))} ${n(at.y + Math.max(h, titleSize) / 2)}"/>`).join("");
+			const picture = v.pic === void 0 ? "" : image(v.pic, at.x, at.y, w, h, "pic");
+			const t1 = `<text class="callout-title" x="${n(at.x)}" y="${n(at.y + h + titleSize * 1.05)}" font-size="${n(titleSize)}">${esc(title)}</text>`;
+			const t2 = wrap(names, at.x, at.y + h + titleSize * 1.4 + nameSize, w, nameSize, "callout-names", 3);
+			const t3 = show(3) && v.route !== "" ? `<text class="callout-note lod-3" x="${n(at.x)}" y="${n(at.y + h + titleSize * 1.4 + nameLines * nameSize * 1.25 + nameSize)}" font-size="${n(nameSize)}">${esc(v.route)}</text>` : "";
+			push(2, `<g class="lod-2 voyage-callout"><rect class="callout-bg" x="${n(at.x - 1)}" y="${n(at.y - 1)}" width="${n(w + 2)}" height="${n(boxH + 2)}"/>${leaders}${picture}${t1}${t2}${t3}</g>`);
+		}
+		if (!web) {
+			const faceW = style.only === 1 ? W * 2.4 : W * 3;
+			const faceH = faceW * 4 / 3;
+			for (const p of [...lay.people].sort((a, b) => a.person.generation - b.person.generation)) {
+				const pic = p.person.portrait;
+				if (pic === null) continue;
+				const adult = Math.min(p.span.from + 30, (p.span.from + p.span.to) / 2);
+				const near = {
+					x: cx(p),
+					y: y(adult) ?? 0
+				};
+				const at = findSpace(near, faceW, faceH, [...bars.filter((b) => Math.abs(b.x + W / 2 - near.x) > 1), ...taken], W, style.year);
+				taken.push({
+					x: at.x - 2,
+					y: at.y - 2,
+					w: faceW + 4,
+					h: faceH + 4
+				});
+				const box = portraitBox(pic);
+				const id = `face-${esc(p.person.id)}`;
+				push(1, `<g class="face lod-1"><path class="leader" d="${at.x > near.x ? `M${n(near.x)} ${n(near.y)} L${n(at.x)} ${n(at.y + faceH / 2)}` : `M${n(near.x)} ${n(near.y)} L${n(at.x + faceW)} ${n(at.y + faceH / 2)}`}"/><clipPath id="${id}"><rect x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" rx="${n(faceW * .08)}"/></clipPath><g clip-path="url(#${id})"><svg x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" preserveAspectRatio="xMidYMid slice"><image href="${esc(pic.file)}" width="${pic.width}" height="${pic.height}"/></svg></g><rect class="frame" x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" rx="${n(faceW * .08)}"/></g>`);
+			}
+		}
+		out.push(...markers);
+		(history?.events ?? []).forEach((ev, i) => {
+			const where = lay.people.map((p) => [p, reached(ev, p)]).filter((h) => h[1] !== null);
+			const hit = where.map(([p]) => p);
+			if (hit.length === 0) return;
+			const key = `v${i}`;
+			const xs = hit.map((p) => cx(p));
+			const x0 = Math.min(...xs) - bar * 2;
+			const x1 = Math.max(...xs) + bar * 2;
+			webEras.push({
+				key,
+				kind: "event",
+				from: ev.from,
+				to: ev.to,
+				x0,
+				x1,
+				title: ev.title,
+				short: ev.short,
+				note: ev.note,
+				people: where.map(([p, place]) => ({
+					id: p.person.id,
+					place
+				}))
+			});
+			const ye = y(ev.from) ?? 0;
+			push(2, `<line class="event-line lod-2" data-era="${key}" x1="${n(x0)}" x2="${n(x1)}" y1="${n(ye)}" y2="${n(ye)}"/>`);
+			if (web || !show(2)) return;
+			const w = G * .8;
+			right.push({
+				y: ye,
+				height: style.label * 1.9 + (show(3) && ev.note !== "" ? style.detail * 3.8 : 0),
+				draw: (yy) => `<g class="event"><text class="event-title" x="${n(width - G * .88)}" y="${n(yy + style.label * .8)}" font-size="${n(style.label * .85)}">${esc(ev.title)}</text><text class="era-years" x="${n(width - G * .88)}" y="${n(yy + style.label * 1.65)}" font-size="${n(style.label * .7)}">${ev.from === ev.to ? ev.from : `${ev.from}–${ev.to}`}</text>${show(3) && ev.note !== "" ? wrap(ev.note, width - G * .88, yy + style.label * 1.9 + style.detail * 1.2, w, style.detail, "lod-3 callout-note", 3) : ""}<path class="leader" d="M${n(width - G * .92)} ${n(yy + style.label * .5)} H${n(width - G)}"/></g>`
+			});
+		});
+		const webPlaces = [];
+		(history?.family ?? []).forEach((fm, i) => {
+			const p = lay.byId.get(fm.person.replaceAll("@", ""));
+			const pic = fm.image;
+			if (p === void 0 || pic === null) return;
+			const ym = y(Math.min(Math.max(fm.year, p.span.from), p.span.to)) ?? 0;
+			if (web) {
+				webPlaces.push({
+					key: `f${i}`,
+					person: p.person.id,
+					year: fm.year,
+					x: cx(p),
+					y: ym,
+					title: fm.title,
+					note: fm.note,
+					picture: pic
+				});
+				return;
+			}
+			if (!show(2)) return;
+			const w = W * 5;
+			const h = w * .66;
+			const titleSize = style.detail * 1.1;
+			const boxH = h + titleSize * 1.5;
+			const at = findSpace({
+				x: cx(p),
+				y: ym
+			}, w, boxH, [...bars, ...taken], W, style.year);
+			taken.push({
+				x: at.x - 2,
+				y: at.y - 2,
+				w: w + 4,
+				h: boxH + 4
+			});
+			const leader = `<path class="leader" d="M${n(cx(p))} ${n(ym)} L${n(at.x + (cx(p) < at.x ? 0 : w))} ${n(at.y + h / 2)}"/>`;
+			push(2, `<g class="lod-2 place-callout"><rect class="callout-bg" x="${n(at.x - 1)}" y="${n(at.y - 1)}" width="${n(w + 2)}" height="${n(boxH + 2)}"/>${leader}${image(pic, at.x, at.y, w, h, "pic")}<text class="callout-title" x="${n(at.x)}" y="${n(at.y + h + titleSize * 1.1)}" font-size="${n(titleSize)}">${esc(fit(fm.title, w, titleSize))}</text></g>`);
+		});
+		if (!web) {
+			out.push(`<g class="margin">${stack(left, chartTop)}</g>`);
+			if (show(2)) out.push(`<g class="margin">${stack(right, chartTop)}</g>`);
+		}
+		if (!web) out.push(lineLabels(lay, style, cx, y, chartTop, show));
+		if (!web) {
+			const legend = [];
+			let lx = G;
+			const ly = (y(lay.bottom) ?? 0) + style.label * 2.5;
+			for (const { slot: i, label } of legendOf(data, lay)) {
+				legend.push(`<rect class="bar c${i}" x="${n(lx)}" y="${n(ly - style.label * .7)}" width="${n(style.label * 1.6)}" height="${n(style.label * .7)}" rx="2"/><text class="legend" x="${n(lx + style.label * 2)}" y="${n(ly)}" font-size="${n(style.label * .85)}">${esc(label)}</text>`);
+				lx += style.label * 2.6 + textWidth(label, style.label * .85);
+			}
+			const keys = [
+				["link proven", "Parent link proven by a record"],
+				["link supported", "Supported by several records"],
+				["link traditional", "From family tradition or a compiled book"],
+				["link open", "Not yet settled"]
+			];
+			let kx = G;
+			const ky = ly + style.label * 1.8;
+			for (const [cls, label] of keys) {
+				legend.push(`<path class="${cls}" d="M${n(kx)} ${n(ky - style.label * .3)} h${n(style.label * 2)}"/><text class="legend" x="${n(kx + style.label * 2.4)}" y="${n(ky)}" font-size="${n(style.label * .85)}">${label}</text>`);
+				kx += style.label * 3 + textWidth(label, style.label * .85);
+			}
+			legend.push(`<g class="voyage-mark">${ship_(kx + style.label, ky - style.label * .3, style.label * .6)}</g><text class="legend" x="${n(kx + style.label * 2)}" y="${n(ky)}" font-size="${n(style.label * .85)}">A voyage; the bar's colour changes with the country</text>`);
+			legend.push(`<text class="legend" x="${n(G)}" y="${n(ky + style.label * 1.6)}" font-size="${n(style.label * .85)}">A faded end means the year is estimated. Tinted bands are the eras in the margin, over the people they reached.</text>`);
+			push(1, `<g class="legend-box lod-1">${legend.join("")}</g>`);
+		}
+		return {
+			svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" ${attrs}><defs><linearGradient id="fade-down" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ll-bg, #fff)" stop-opacity="0.85"/><stop offset="1" stop-color="var(--ll-bg, #fff)" stop-opacity="0"/></linearGradient><linearGradient id="fade-up" x1="0" x2="0" y1="1" y2="0"><stop offset="0" stop-color="var(--ll-bg, #fff)" stop-opacity="0.85"/><stop offset="1" stop-color="var(--ll-bg, #fff)" stop-opacity="0"/></linearGradient></defs><g class="viewport">${out.join("\n")}</g></svg>`,
+			web: web ? {
+				top: lay.top,
+				bottom: lay.bottom,
+				chartTop,
+				yearUnit: style.year,
+				column: W,
+				width,
+				height,
+				root: data.root,
+				people,
+				voyages: webVoyages,
+				places: webPlaces,
+				moments: webMoments,
+				lines: familyLines(lay, cx, W),
+				eras: webEras.sort((a, b) => a.from - b.from),
+				countries: legendOf(data, lay)
+			} : null,
+			width,
+			height,
+			layout: lay
+		};
+	}
+	/** A small field: a square of furrows, centred on (x, y). */
+	function field(x, y, r) {
+		return `<rect x="${n(x - r)}" y="${n(y - r)}" width="${n(r * 2)}" height="${n(r * 2)}" rx="${n(r * .2)}"/><path class="furrow" d="M${n(x - r)} ${n(y - r / 3)} H${n(x + r)} M${n(x - r)} ${n(y + r / 3)} H${n(x + r)} M${n(x)} ${n(y - r)} V${n(y + r)}"/>`;
+	}
+	/** A small ship: hull and mast, centred on (x, y). */
+	function ship_(x, y, r) {
+		return `<path d="M${n(x - r)} ${n(y)} h${n(r * 2)} l${n(-r * .35)} ${n(r * .55)} h${n(-r * 1.3)} Z M${n(x)} ${n(y - r * .95)} v${n(r * .95)} M${n(x)} ${n(y - r * .9)} l${n(r * .6)} ${n(r * .7)} h${n(-r * .6)}"/>`;
+	}
+	var overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+	/**
+	* The free spot nearest `near` for a `w` by `h` box: tried on a widening ring of steps of a
+	* column across and a few years up or down, later (higher) years first, where there are fewer
+	* bars. Falls back to the spot itself.
+	*/
+	function findSpace(near, w, h, busy, col, year) {
+		const stepY = year * 4;
+		for (let r = 1; r < 60; r++) for (let dy = -r; dy <= r; dy++) for (const dx of [r - Math.abs(dy), -(r - Math.abs(dy))]) {
+			const box = {
+				x: near.x + dx * col + (dx < 0 ? -w : col * .6),
+				y: near.y - h / 2 + dy * stepY,
+				w,
+				h
+			};
+			if (!busy.some((b) => overlaps(box, b))) return {
+				x: box.x,
+				y: box.y
+			};
+		}
+		return {
+			x: near.x + col,
+			y: near.y - h / 2
+		};
+	}
+	function star(x, y, r) {
+		const pts = [];
+		for (let i = 0; i < 10; i++) {
+			const a = Math.PI / 5 * i - Math.PI / 2;
+			const rr = i % 2 === 0 ? r : r * .45;
+			pts.push(`${n(x + rr * Math.cos(a))},${n(y + rr * Math.sin(a))}`);
+		}
+		return `<polygon points="${pts.join(" ")}"/>`;
+	}
+	/** Text cut to fit `room` units, with an ellipsis; empty when not even a word fits. */
+	function fit(text, room, size) {
+		if (textWidth(text, size) <= room) return text;
+		const chars = Math.floor(room / (size * .52)) - 1;
+		return chars < 6 ? "" : `${text.slice(0, chars).trimEnd()}…`;
+	}
+	/** Text wrapped into at most `lines` lines of `width` units. */
+	function wrap(text, x, y, width, size, cls, lines) {
+		const per = Math.max(8, Math.floor(width / (size * .5)));
+		const out = [];
+		let line = "";
+		for (const word of text.split(/\s+/)) if ((line + " " + word).trim().length > per) {
+			out.push(line);
+			line = word;
+		} else line = (line + " " + word).trim();
+		if (line !== "") out.push(line);
+		const shown = out.slice(0, lines);
+		if (out.length > lines && shown.length > 0) shown[shown.length - 1] = `${shown[shown.length - 1] ?? ""}…`;
+		return `<text class="${cls}" x="${n(x)}" y="${n(y)}" font-size="${n(size)}">${shown.map((l, i) => `<tspan x="${n(x)}" dy="${i === 0 ? 0 : n(size * 1.25)}">${esc(l)}</tspan>`).join("")}</text>`;
+	}
+	/**
+	* The root and their parents by name above the chart, and under it the family lines: a bracket
+	* over the columns of each grandparent's and great-grandparent's ancestry, with their surname.
+	*/
+	function lineLabels(lay, style, cx, y, chartTop, show) {
+		if (!show(1)) return "";
+		const out = [];
+		const W = style.column;
+		for (const [i, gen] of [0, 1].entries()) {
+			const size = style.label * (gen === 0 ? 1.25 : 1);
+			const ry = chartTop - style.label * (gen === 0 ? 3.6 : 1.6);
+			let next = -1e400;
+			for (const p of lay.people.filter((q) => q.person.generation === gen).sort((a, b) => cx(a) - cx(b))) {
+				const w = textWidth(p.person.name, size);
+				const x = Math.max(cx(p) - w / 2, next);
+				next = x + w + size;
+				const living = p.person.living && p.person.born === null;
+				const barTop = living ? chartTop - style.label * .4 : y(p.span.to) ?? chartTop;
+				if (i > 0 || !living) out.push(`<path class="leader" d="M${n(x + w / 2)} ${n(ry + size * .3)} L${n(cx(p))} ${n(barTop)}"/>`);
+				out.push(`<text class="line-label${living ? " living" : ""}" x="${n(x + w / 2)}" y="${n(ry)}" text-anchor="middle" font-size="${n(size)}">${esc(p.person.name)}</text>`);
+			}
+		}
+		const base = (y(lay.bottom) ?? 0) - style.label * .2;
+		for (const [i, gen] of [3, 2].entries()) {
+			const size = style.label * (gen === 2 ? 1.1 : .95);
+			const ry = base - i * style.label * 2.2;
+			for (const p of lay.people.filter((q) => q.person.generation === gen)) {
+				const x0 = style.gutter + p.range[0] * W + W * .15;
+				const x1 = style.gutter + (p.range[1] + 1) * W - W * .15;
+				const label = surname(p.person.name);
+				out.push(`<path class="bracket" d="M${n(x0)} ${n(ry - size * 1.3)} v${n(size * .4)} H${n(x1)} v${n(-size * .4)}"/>`);
+				out.push(`<text class="line-label" x="${n((x0 + x1) / 2)}" y="${n(ry)}" text-anchor="middle" font-size="${n(size)}">${esc(label)}</text>`);
+			}
+		}
+		return `<g class="lines lod-1">${out.join("")}</g>`;
 	}
 	// src/scripts/lifelines.ts
 	var isLevel = (v) => v === 1 || v === 2 || v === 3;
@@ -2771,13 +4627,15 @@
 	};
 	function start() {
 		const frame = document.querySelector(".ll-frame");
-		const svg = frame?.querySelector("svg.ll");
-		const view = svg?.querySelector("g.viewport");
+		const svg0 = frame?.querySelector("svg.ll");
+		const view0 = svg0?.querySelector("g.viewport");
 		const over = frame?.querySelector(".ll-over");
 		const json = document.getElementById("ll-data")?.textContent;
-		if (!frame || !svg || !view || !over || json === void 0 || json === null) return;
-		const data = JSON.parse(json);
-		const byId = new Map(data.people.map((p) => [p.id, p]));
+		if (!frame || !svg0 || !view0 || !over || json === void 0 || json === null) return;
+		let svg = svg0;
+		let view = view0;
+		let data = JSON.parse(json);
+		let byId = new Map(data.people.map((p) => [p.id, p]));
 		const axis = document.querySelector(".ll-axis");
 		const mini = document.querySelector(".ll-mini");
 		const rail = document.querySelector(".ll-rail");
@@ -2794,8 +4652,10 @@
 			return measure.measureText(text).width;
 		};
 		let chosen = readLevel();
-		let t = identity;
+		let t = identity$2;
 		let focus = null;
+		const tapped = /* @__PURE__ */ new Set();
+		let movingTimer = 0;
 		let highlighted = null;
 		let lineOn = null;
 		let ax = 1;
@@ -2846,14 +4706,14 @@
 				ay *= ratio;
 				clampAspect();
 				const r = ay / before;
-				t = identity.translate(t.x, py - r * (py - t.y)).scale(t.k);
+				t = identity$2.translate(t.x, py - r * (py - t.y)).scale(t.k);
 			} else {
 				const before = ax;
 				ax *= ratio;
 				const ratioNow = ay / ax;
 				if (ratioNow < ASPECT[0] || ratioNow > ASPECT[1]) ax = ay / Math.min(ASPECT[1], Math.max(ASPECT[0], ratioNow));
 				const r = ax / before;
-				t = identity.translate(px - r * (px - t.x), t.y).scale(t.k);
+				t = identity$2.translate(px - r * (px - t.x), t.y).scale(t.k);
 			}
 			select_default(frame).property("__zoom", t);
 			paint();
@@ -2863,6 +4723,9 @@
 			return (!(e instanceof MouseEvent) || e.button === 0) && !(e instanceof MouseEvent && e.ctrlKey && e.type !== "wheel");
 		}).on("zoom", (event) => {
 			const next = event.transform;
+			frame.classList.add("moving");
+			window.clearTimeout(movingTimer);
+			movingTimer = window.setTimeout(() => frame.classList.remove("moving"), 300);
 			if (mode !== "both" && event.sourceEvent !== null && next.k !== t.k) {
 				const ratio = next.k / t.k;
 				const px = (next.x - ratio * t.x) / (1 - ratio);
@@ -2902,7 +4765,7 @@
 				const k = from.k * (target.k / from.k) ** u;
 				ax = ax0 * (toAx / ax0) ** u;
 				ay = ay0 * (toAy / ay0) ** u;
-				selection.call(behaviour.transform, identity.translate(from.x + (target.x - from.x) * u, from.y + (target.y - from.y) * u).scale(k));
+				selection.call(behaviour.transform, identity$2.translate(from.x + (target.x - from.x) * u, from.y + (target.y - from.y) * u).scale(k));
 				if (u < 1) flight = requestAnimationFrame(step);
 				else then?.();
 			};
@@ -2912,7 +4775,7 @@
 		const centred = (x, y, k, kx = ax, ky = ay) => {
 			const r = inset();
 			const b = base();
-			return identity.translate(r.x + r.w / 2 - k * kx * b * x, r.y + r.h / 2 - k * ky * b * y).scale(k);
+			return identity$2.translate(r.x + r.w / 2 - k * kx * b * x, r.y + r.h / 2 - k * ky * b * y).scale(k);
 		};
 		const centre = (x, y, k) => {
 			selection.call(behaviour.transform, centred(x, y, k));
@@ -2929,14 +4792,14 @@
 			const centreX = byId.get(data.root)?.x ?? data.width / 2;
 			ax = 1;
 			ay = 1;
-			selection.call(behaviour.transform, identity.translate(r.x + r.w / 2 - k * base() * centreX, r.y + HEADER + 6 - k * base() * data.chartTop).scale(k));
+			selection.call(behaviour.transform, identity$2.translate(r.x + r.w / 2 - k * base() * centreX, r.y + HEADER + 6 - k * base() * data.chartTop).scale(k));
 		};
 		const fit = () => {
 			const r = inset();
 			const k = Math.min(r.w / (base() * data.width), r.h / (base() * data.height));
 			ax = 1;
 			ay = 1;
-			selection.call(behaviour.transform, identity.translate(r.x, r.y).scale(k));
+			selection.call(behaviour.transform, identity$2.translate(r.x, r.y).scale(k));
 		};
 		let hashTimer = 0;
 		const saveHashSoon = () => {
@@ -2952,6 +4815,7 @@
 				if (ax !== 1 || ay !== 1) parts.push(`sx=${ax.toFixed(2)}`, `sy=${ay.toFixed(2)}`);
 				if (focus !== null) parts.push(`p=${encodeURIComponent(focus)}`);
 				if (highlighted !== null) parts.push(`e=${highlighted}`);
+				parts.push(...filterToHash(filter));
 				const hash = `#${parts.join("&")}`;
 				if (location.hash !== hash) history.replaceState(null, "", hash);
 			}, 300);
@@ -2969,6 +4833,8 @@
 			ax = num("sx", .05, 20) ?? 1;
 			ay = num("sy", .05, 20) ?? 1;
 			clampAspect();
+			const wanted = filterFromHash(params);
+			if (!sameFilter(wanted, filter)) applyFilter(wanted);
 			const e = params.get("e");
 			if (e !== null && data.eras.some((q) => q.key === e)) setHighlight(e, false);
 			const p = params.get("p");
@@ -3156,6 +5022,26 @@
 					row += Math.max(1, rows.length) * 17;
 				}
 			} else for (const p of visible.filter((q) => q.gen <= 2).sort((a, b) => a.gen - b.gen)) nameOf(p);
+			let stubs = 0;
+			const stubCap = lv >= 2 ? phone() ? 8 : 20 : phone() ? 4 : 10;
+			for (const c of [...cutList].sort((a, b) => b.beyond - a.beyond)) {
+				if (stubs >= stubCap) break;
+				const child = byId.get(c.child);
+				if (!child || !visible.includes(child)) continue;
+				if (lv < 2 && c.beyond < 10) continue;
+				const label = `+${c.beyond}`;
+				const w = width(label, 12, 600) + 14;
+				const at = place(sx(child.x) - w / 2 - 10, sy(child.bottom) + 14, w, 18, null);
+				if (at === null) continue;
+				taken.push(at);
+				const b = el("button", "ll-stub", label);
+				b.type = "button";
+				b.dataset["cut"] = linkKey(c.child, c.role);
+				b.title = cutText(c);
+				b.style.transform = `translate(${at.x}px, ${at.y}px)`;
+				parts.push(b);
+				stubs++;
+			}
 			const colPx = data.column * base() * t.k * ax;
 			const yearPx = data.yearUnit * base() * t.k * ay;
 			const maxW = Math.min(240, Math.min(W, H) * .6 * .75);
@@ -3301,10 +5187,94 @@
 					parts.push(div);
 				}
 			}
+			if (lv >= 2) for (const e of data.eras) {
+				if (e.kind !== "event" || e.x1 <= e.x0) continue;
+				const yy = sy(yOfYear(e.from));
+				const x0 = sx(e.x0);
+				if (yy < r.y + 16 || yy > r.y + r.h - 4 || sx(e.x1) < r.x || x0 > W) continue;
+				const text = `${e.short || e.title} ${e.from}`;
+				const w = width(text, 11.5, 600) + 8;
+				const rect = {
+					x: Math.max(x0, r.x + 2),
+					y: yy - 16,
+					w,
+					h: 15
+				};
+				if (taken.some((q) => hits(q, rect))) continue;
+				taken.push(rect);
+				const div = el("button", "ll-ev", text);
+				div.type = "button";
+				div.dataset["era"] = e.key;
+				div.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+				parts.push(div);
+			}
 			{
-				const col = data.column * base() * t.k * ax;
-				const rest = [...visible].filter((q) => q.gen > 2 && (lv >= 2 || col >= 4)).sort((a, b) => a.gen - b.gen || b.to - b.from - (a.to - a.from));
-				for (const p of rest.slice(0, 700)) nameOf(p);
+				const budget = Math.min(phone() ? 16 : 36, Math.floor(r.w * r.h / 5120 / 3));
+				const cells = /* @__PURE__ */ new Set();
+				const cellOf = (p) => `${Math.floor(sx(p.x) / 160)},${Math.floor(Math.max(sy(p.top), r.y) / 32)}`;
+				for (const n of parts) {
+					const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(n.style.transform);
+					if (n.classList.contains("ll-name") && m) cells.add(`${Math.floor(Number(m[1]) / 160)},${Math.floor(Number(m[2]) / 32)}`);
+				}
+				let used = parts.filter((n) => n.classList.contains("ll-name")).length;
+				if (colPx < 40) for (const l of data.lines) {
+					const members = visible.filter((q) => l.people.includes(q.id));
+					if (members.length < 4) continue;
+					const x0 = Math.max(sx(l.x0), r.x);
+					const x1 = Math.min(sx(l.x1), W);
+					const top = Math.max(Math.min(...members.map((q) => sy(q.top))), r.y);
+					const bottom = Math.min(Math.max(...members.map((q) => sy(q.bottom))), r.y + r.h);
+					const label = `${l.surname} line · ${l.people.length} people, ${l.from}–${l.to}`;
+					const w = width(label, NAME_PX, 600) + 12;
+					const cx = Math.min(Math.max((x0 + x1) / 2 - w / 2, r.x + 2), W - w - 2);
+					for (const f of [
+						.5,
+						.3,
+						.7,
+						.15,
+						.85
+					]) {
+						const rect = {
+							x: cx,
+							y: top + (bottom - top) * f - 10,
+							w,
+							h: 20
+						};
+						if (rect.y < r.y || rect.y + rect.h > r.y + r.h || taken.some((q) => hits(q, rect))) continue;
+						const b = el("button", "ll-line-label", label);
+						b.type = "button";
+						b.dataset["line"] = l.key;
+						b.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+						parts.push(b);
+						taken.push({
+							x: rect.x - 6,
+							y: rect.y - 6,
+							w: rect.w + 12,
+							h: rect.h + 12
+						});
+						used++;
+						for (const q of members) cells.add(cellOf(q));
+						break;
+					}
+				}
+				const linked = /* @__PURE__ */ new Set();
+				for (const q of data.people) {
+					if (q.father && (q.father.label === "proven" || q.father.label === "supported")) linked.add(q.father.id);
+					if (q.mother && (q.mother.label === "proven" || q.mother.label === "supported")) linked.add(q.mother.id);
+				}
+				const score = (q) => (q.id === focus || tapped.has(q.id) ? -100 : 0) + q.gen * 2 - (q.portrait ? 3 : 0) - (linked.has(q.id) ? 1 : 0);
+				const rest = visible.filter((q) => q.gen > 2 && (lv >= 2 || colPx >= 4)).sort((a, b) => score(a) - score(b) || b.to - b.from - (a.to - a.from));
+				for (const p of rest) {
+					if (used >= budget && p.id !== focus && !tapped.has(p.id)) break;
+					const cell = cellOf(p);
+					if (cells.has(cell) && p.id !== focus) continue;
+					const before = parts.length;
+					nameOf(p);
+					if (parts.length > before) {
+						used++;
+						cells.add(cell);
+					}
+				}
 			}
 			over.replaceChildren(...parts, leaders);
 			leaders.setAttribute("viewBox", `0 0 ${W} ${H}`);
@@ -3326,18 +5296,14 @@
 				const x1 = Math.min(sx(e.x1), W);
 				const y0 = Math.max(top, r.y);
 				const y1 = Math.min(bottom, r.y + r.h);
-				if (y1 - y0 < 22 || x1 - x0 < 80) continue;
-				let yy = y0 + 4;
-				while (rows.some(([a, b]) => yy < b && yy + 26 > a)) yy += 28;
-				if (yy + 24 > y1) continue;
-				rows.push([yy, yy + 26]);
-				const text = `${e.title.toUpperCase()}  ${e.from}–${String(e.to).slice(-2)}`;
-				const tw = width(text, 20, 700) * 1.25 + 40;
-				for (let x = x0 + 8; x + Math.min(tw, x1 - x0) <= x1 + 1; x += Math.max(tw + 120, W * .8)) {
-					const div = el("div", "ll-wm", text);
-					div.style.transform = `translate(${x}px, ${yy}px)`;
-					out.push(div);
-				}
+				if (y1 - y0 < 16 || x1 - x0 < 80) continue;
+				let yy = y0 + 2;
+				while (rows.some(([a, b]) => yy < b && yy + 14 > a)) yy += 15;
+				if (yy + 14 > y1) continue;
+				rows.push([yy, yy + 14]);
+				const div = el("div", "ll-wm", `${e.title} ${e.from}–${e.to}`);
+				div.style.transform = `translate(${x0 + 4}px, ${yy}px)`;
+				out.push(div);
 			}
 			const shownLines = [];
 			for (const l of data.lines) {
@@ -3351,11 +5317,8 @@
 					x: (x0 + x1) / 2,
 					w: x1 - x0
 				});
-				const div = el("div", `ll-line-wm${l.key === lineOn ? " on" : ""}`, l.surname.toUpperCase());
-				div.style.transform = `translate(${(x0 + x1) / 2}px, ${(top + bottom) / 2}px) translate(-50%, -50%) rotate(-90deg)`;
-				div.style.fontSize = `${Math.min(64, Math.max(18, (x1 - x0) * .5))}px`;
-				out.push(div);
-				const band = el("div", `ll-line-band${l.key === lineOn ? " on" : ""}`);
+				if (l.key !== lineOn) continue;
+				const band = el("div", "ll-line-band on");
 				band.style.cssText = `left:${x0}px;width:${x1 - x0}px;top:${top}px;height:${bottom - top}px`;
 				out.push(band);
 			}
@@ -3777,11 +5740,15 @@
 			showCard(parts, x, y);
 		};
 		const eraCard = (e, x, y) => {
+			const places = [...new Set(e.people.map((q) => q.place))];
+			const list = e.people.map((q) => byId.get(q.id)?.name ?? "").filter((x) => x !== "");
+			const shown = list.slice(0, 8).join(", ") + (list.length > 8 ? ` and ${list.length - 8} more` : "");
+			const why = `Reached ${e.people.length} ${e.people.length === 1 ? "ancestor" : "ancestors"} living in ${places.slice(0, 3).join(", ")}${places.length > 3 ? " and elsewhere" : ""} ${e.from === e.to ? `in ${e.from}` : `between ${e.from} and ${e.to}`}: ${shown}.`;
 			const parts = [
 				el("h3", "", e.title),
 				el("p", "", e.from === e.to ? String(e.from) : `${e.from} to ${e.to}`),
 				el("p", "", e.note),
-				el("p", "ll-card-note", whoWasThere(e))
+				el("p", "ll-card-note", why)
 			];
 			if (e.kind === "era") parts.push(el("p", "muted", "The faint tint behind the bars covers the ancestors it reached."));
 			const go = el("button", "ll-go", "Show it on the chart →");
@@ -3792,6 +5759,213 @@
 			});
 			parts.push(go, copyLink());
 			showCard(parts, x, y);
+		};
+		let filter = DEFAULT_FILTER;
+		let drawnFilter = DEFAULT_FILTER;
+		let cutList = [];
+		let whole = null;
+		const loadWhole = () => whole ??= fetch("lifelines-data.json").then((r) => r.ok ? r.json() : null).catch(() => null);
+		let names = /* @__PURE__ */ new Map();
+		const cutText = (c) => `${c.beyond} ${c.beyond === 1 ? "ancestor" : "ancestors"} beyond ${c.label === "open" ? "an" : "a"} ${c.label} link (${c.role === "f" ? "Father" : "Mother"}: ${names.get(c.parent) ?? "someone"})`;
+		const filterName = (f) => {
+			return `${PRESETS.find((q) => q.kept.length === f.kept.length && q.kept.every((l) => f.kept.includes(l)))?.name ?? "Custom"}${f.allow === null ? " + all" : f.allow > 0 ? ` + ${f.allow}` : ""}${f.links.length > 0 ? " ✎" : ""}`;
+		};
+		const applyFilter = async (next) => {
+			const got = await loadWhole();
+			if (got === null) return;
+			const all = got.lifelines;
+			if (names.size === 0) names = new Map(all.people.map((q) => [q.id, q.name]));
+			const shown = shownBy(all.root, all.people, next);
+			filter = next;
+			cutList = cuts(all.people, shown);
+			const btn = document.querySelector("[data-filter]");
+			if (btn) btn.textContent = `${filterName(next)} ▾`;
+			if (!sameFilter(next, drawnFilter)) {
+				drawnFilter = next;
+				const W = frame.clientWidth;
+				const H = frame.clientHeight;
+				const before = new Map(data.people.map((q) => [q.id, sx(q.x)]));
+				const rootX = byId.get(data.root);
+				const keepX = rootX === void 0 ? W / 2 : sx(rootX.x);
+				const midYear = yearAt(H / 2);
+				const pxScale = t.k * base();
+				const d = draw(filtered(all, shown), got.style, svg.getAttributeNames().map((a) => `${a}="${svg.getAttribute(a) ?? ""}"`).join(" "));
+				const box = document.createElement("div");
+				box.innerHTML = d.svg;
+				const fresh = box.querySelector("svg");
+				const freshView = fresh?.querySelector("g.viewport");
+				if (!fresh || !freshView || !d.web) return;
+				svg.replaceWith(fresh);
+				svg = fresh;
+				view = freshView;
+				data = d.web;
+				byId = new Map(data.people.map((q) => [q.id, q]));
+				const k = pxScale / base();
+				const root = byId.get(data.root);
+				t = identity$2.translate(keepX - k * ax * base() * (root?.x ?? data.width / 2), H / 2 - k * ay * base() * yOfYear(midYear)).scale(k);
+				select_default(frame).property("__zoom", t);
+				view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
+				const unit = t.k * ax * base();
+				for (const a of svg.querySelectorAll(".person[data-id]")) {
+					const was = before.get(a.dataset["id"] ?? "");
+					const p = byId.get(a.dataset["id"] ?? "");
+					if (reduced || p === void 0) continue;
+					if (was === void 0) a.style.opacity = "0";
+					else {
+						const shift = (was - sx(p.x)) / unit;
+						if (Math.abs(shift) < .01) continue;
+						a.style.transition = "none";
+						a.style.transform = `translate(${shift}px, 0)`;
+					}
+				}
+				requestAnimationFrame(() => requestAnimationFrame(() => {
+					for (const a of svg.querySelectorAll(".person[data-id]")) {
+						a.style.transition = "transform .45s ease, opacity .45s ease";
+						a.style.transform = "";
+						a.style.opacity = "";
+					}
+				}));
+				const count = document.querySelector("#ll-title span");
+				if (count) count.textContent = `${data.people.length} lives`;
+				buildMini();
+			}
+			if (filterBox?.open) fillFilterBox();
+			schedule();
+			saveHashSoon();
+		};
+		const filterBox = document.querySelector(".ll-filter");
+		const fillFilterBox = () => {
+			if (!filterBox) return;
+			loadWhole().then((got) => {
+				if (got === null) return;
+				const all = got.lifelines;
+				const count = (f) => shownBy(all.root, all.people, f).size;
+				const used = labelsUsed(all.people);
+				const presets = filterBox.querySelector(".ll-presets");
+				const labels = filterBox.querySelector(".ll-labels");
+				const allow = filterBox.querySelector(".ll-allow");
+				const list = filterBox.querySelector(".ll-cut-list");
+				if (!presets || !labels || !allow || !list) return;
+				presets.replaceChildren(...PRESETS.map((q) => {
+					const b = el("button", "", `${q.name} · ${count({
+						...filter,
+						kept: q.kept
+					})}`);
+					b.type = "button";
+					b.setAttribute("aria-pressed", String(q.kept.length === filter.kept.length && q.kept.every((l) => filter.kept.includes(l))));
+					b.addEventListener("click", () => void applyFilter({
+						...filter,
+						kept: q.kept
+					}));
+					return b;
+				}));
+				labels.replaceChildren(...used.map((l) => {
+					const on = filter.kept.includes(l);
+					const next = on ? filter.kept.filter((q) => q !== l) : [...filter.kept, l];
+					const row = el("label", "");
+					const box = el("input", "");
+					box.type = "checkbox";
+					box.checked = on;
+					box.addEventListener("change", () => void applyFilter({
+						...filter,
+						kept: next
+					}));
+					const links = all.people.filter((q) => q.father?.label === l).length + all.people.filter((q) => q.mother?.label === l).length;
+					row.append(box, el("span", "", `${LABEL_NAMES[l]} (${links} links)`), el("span", "count", `${count(on ? filter : {
+						...filter,
+						kept: next
+					})} people`));
+					return row;
+				}));
+				allow.replaceChildren(...[
+					0,
+					1,
+					2,
+					3,
+					null
+				].map((n) => {
+					const row = el("label", "");
+					const radio = el("input", "");
+					radio.type = "radio";
+					radio.name = "ll-allow";
+					radio.checked = filter.allow === n;
+					radio.addEventListener("change", () => void applyFilter({
+						...filter,
+						allow: n
+					}));
+					row.append(radio, el("span", "", n === null ? "All" : String(n)), el("span", "count", String(count({
+						...filter,
+						allow: n
+					}))));
+					return row;
+				}));
+				const top = [...cutList].sort((a, b) => b.beyond - a.beyond).slice(0, 8);
+				const items = [];
+				if (filter.links.length > 0) {
+					items.push(el("h3", "", "Links you allowed"));
+					const ul = el("ul", "");
+					for (const k of filter.links) {
+						const [child = "", role = ""] = k.split(".");
+						const li = el("li", "", `${names.get(child) ?? child}'s ${role === "f" ? "father" : "mother"} `);
+						const b = el("button", "", "Remove");
+						b.type = "button";
+						b.addEventListener("click", () => void applyFilter({
+							...filter,
+							links: filter.links.filter((q) => q !== k)
+						}));
+						li.append(b);
+						ul.append(li);
+					}
+					items.push(ul);
+				}
+				if (top.length > 0) {
+					items.push(el("h3", "", "Biggest cut-off branches"));
+					const ul = el("ul", "");
+					for (const c of top) {
+						const li = el("li", "", `+${c.beyond} beyond ${names.get(c.child) ?? c.child}'s ${c.label} link to ${c.role === "f" ? "father" : "mother"} ${names.get(c.parent) ?? ""} `);
+						const b = el("button", "", "Allow this link");
+						b.type = "button";
+						b.addEventListener("click", () => void applyFilter({
+							...filter,
+							links: [...filter.links, linkKey(c.child, c.role)]
+						}));
+						li.append(b);
+						ul.append(li);
+					}
+					items.push(ul);
+				}
+				list.replaceChildren(...items);
+			});
+		};
+		document.querySelector("[data-filter]")?.addEventListener("click", () => {
+			if (!filterBox) return;
+			fillFilterBox();
+			filterBox.showModal();
+		});
+		filterBox?.querySelector("[data-filter-close]")?.addEventListener("click", () => filterBox.close());
+		const cutCard = (c, x, y) => {
+			const b = el("button", "ll-allow-link", "Allow this link");
+			b.type = "button";
+			b.addEventListener("click", () => {
+				hideCard();
+				applyFilter({
+					...filter,
+					links: [...filter.links, linkKey(c.child, c.role)]
+				});
+			});
+			const more = el("button", "ll-allow-link", "Change the filter");
+			more.type = "button";
+			more.addEventListener("click", () => {
+				hideCard();
+				fillFilterBox();
+				filterBox?.showModal();
+			});
+			showCard([
+				el("h3", "", `+${c.beyond} hidden`),
+				el("p", "", `${cutText(c)}. The filter shows only ${filterName(filter)} links.`),
+				b,
+				more
+			], x, y);
 		};
 		/** The whole picture, uncropped, over the chart. */
 		const photoBox = (p) => {
@@ -3850,13 +6024,18 @@
 			const rect = frame.getBoundingClientRect();
 			const x = event.clientX - rect.left;
 			const y = event.clientY - rect.top;
-			const withData = target.closest("[data-id],[data-voyage],[data-place],[data-era],[data-child],[data-moment],[data-line]");
+			const withData = target.closest("[data-id],[data-voyage],[data-place],[data-era],[data-child],[data-moment],[data-line],[data-cut]");
 			if (withData === null) {
 				hideCard();
 				clearHighlight();
 				return;
 			}
 			const d = withData.dataset;
+			if (d["cut"] !== void 0) {
+				const c = cutList.find((q) => linkKey(q.child, q.role) === d["cut"]);
+				if (c) cutCard(c, x, y);
+				return;
+			}
 			if (d["moment"] !== void 0) {
 				const m = data.moments.find((q) => q.key === d["moment"]);
 				if (m) momentCard(m, x, y);
@@ -3890,6 +6069,7 @@
 			}
 			const p = byId.get(d["id"] ?? "");
 			if (!p) return;
+			tapped.add(p.id);
 			const est = target.closest("[data-est]")?.dataset["est"];
 			if (est !== void 0) personCard(p, x, y, `Faded end: the ${est === "from" ? "birth" : "death"} year is estimated.`);
 			else personCard(p, x, y);
@@ -3947,7 +6127,7 @@
 		for (const b of document.querySelectorAll("[data-zoom]")) b.addEventListener("click", () => {
 			const ratio = b.dataset["zoom"] === "in" ? 1.6 : .625;
 			const r = inset();
-			if (mode === "both") glide(identity.translate(r.x + r.w / 2 - ratio * (r.x + r.w / 2 - t.x), r.y + r.h / 2 - ratio * (r.y + r.h / 2 - t.y)).scale(t.k * ratio));
+			if (mode === "both") glide(identity$2.translate(r.x + r.w / 2 - ratio * (r.x + r.w / 2 - t.x), r.y + r.h / 2 - ratio * (r.y + r.h / 2 - t.y)).scale(t.k * ratio));
 			else stretch(mode, ratio, r.x + r.w / 2, r.y + r.h / 2);
 		});
 		document.querySelector("[data-home]")?.addEventListener("click", home);
@@ -3970,6 +6150,7 @@
 		buildMini();
 		if (!applyHash()) home();
 		schedule();
+		window.setTimeout(() => void applyFilter(filter), 400);
 	}
 	/** The box of a portrait to show, in image pixels, at 3:4 around the head. */
 	function cropBox(p) {

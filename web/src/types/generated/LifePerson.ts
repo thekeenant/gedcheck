@@ -3,6 +3,7 @@ import type { Home } from "./Home";
 import type { LifeEvent } from "./LifeEvent";
 import type { LifePortrait } from "./LifePortrait";
 import type { Moment } from "./Moment";
+import type { Outside } from "./Outside";
 import type { ParentLink } from "./ParentLink";
 
 /**
@@ -49,4 +50,8 @@ moments: Array<Moment>,
  * Where the records place them in a given year (residences and censuses), for the local
  * events that reached them.
  */
-homes: Array<Home>, };
+homes: Array<Home>, 
+/**
+ * The fewest links on any path to the root whose label a preset leaves out.
+ */
+outside: Outside, };

@@ -94,7 +94,11 @@ export function reached(era: Era, p: Placed): string | null {
     { text: countryAt(p, era.from), label: countryAt(p, era.from) },
     { text: countryAt(p, era.to), label: countryAt(p, era.to) },
   ];
-  const town = (text: string): string => text.split(",")[0]?.trim() ?? text;
+  // The first part of the place that names a town, not a street address or house number.
+  const town = (text: string): string => {
+    const parts = text.split(",").map((x) => x.trim()).filter((x) => x !== "");
+    return parts.find((x) => !/\d/.test(x)) ?? parts[parts.length - 1] ?? text;
+  };
   for (const h of p.person.homes) {
     if (h.year >= era.from - 10 && h.year <= era.to + 10) near.push({ text: `${h.place.text}, ${h.place.region ?? ""}`, label: town(h.place.text) });
   }
@@ -477,9 +481,13 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
     const hit = where.map(([p]) => p);
     if (hit.length === 0) return;
     const key = `v${i}`;
-    webEras.push({ key, kind: "event", from: ev.from, to: ev.to, x0: 0, x1: 0, title: ev.title, short: ev.short, note: ev.note, people: where.map(([p, place]) => ({ id: p.person.id, place })) });
+    // One thin line at the year across everyone it reached, not a tick on each.
+    const xs = hit.map((p) => cx(p));
+    const x0 = Math.min(...xs) - bar * 2;
+    const x1 = Math.max(...xs) + bar * 2;
+    webEras.push({ key, kind: "event", from: ev.from, to: ev.to, x0, x1, title: ev.title, short: ev.short, note: ev.note, people: where.map(([p, place]) => ({ id: p.person.id, place })) });
     const ye = y(ev.from) ?? 0;
-    for (const p of hit) push(3, `<line class="event-tick lod-3" data-era="${key}" x1="${n(cx(p) - bar)}" x2="${n(cx(p) + bar)}" y1="${n(ye)}" y2="${n(ye)}"/>`);
+    push(2, `<line class="event-line lod-2" data-era="${key}" x1="${n(x0)}" x2="${n(x1)}" y1="${n(ye)}" y2="${n(ye)}"/>`);
     if (web || !show(2)) return;
     const w = G * 0.8;
     right.push({

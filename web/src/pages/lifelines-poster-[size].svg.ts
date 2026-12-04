@@ -1,21 +1,22 @@
 // The printable posters: one SVG per level and width (docs/FORMAT.md, `posters` in eras.json).
 import type { APIRoute, GetStaticPaths } from "astro";
 import { data } from "../lib/data.ts";
-import { posterFile, posterStyle, posters } from "../lib/lifelines/poster.ts";
+import { posterFile, posterStyle, posterTree, posterVariants } from "../lib/lifelines/poster.ts";
 import { draw } from "../lib/lifelines/svg.ts";
 import { POSTER_CSS } from "../lib/lifelines/theme.ts";
 import type { Poster } from "../types/generated/Poster.ts";
 
 export const getStaticPaths = (() =>
-  posters(data.lifelines).map((poster) => ({
-    params: { size: posterFile(poster).replace(/^lifelines-poster-/, "").replace(/\.svg$/, "") },
-    props: { poster },
+  posterVariants(data.lifelines).map(({ poster, everything }) => ({
+    params: { size: posterFile(poster, everything).replace(/^lifelines-poster-/, "").replace(/\.svg$/, "") },
+    props: { poster, everything },
   }))) satisfies GetStaticPaths;
 
 export const GET: APIRoute = ({ props }) => {
-  const { poster } = props as { poster: Poster };
-  const style = posterStyle(data.lifelines, poster, `${data.site.title}: lifelines`);
-  const drawn = draw(data.lifelines, style);
+  const { poster, everything } = props as { poster: Poster; everything: boolean };
+  const tree = posterTree(data.lifelines, everything);
+  const style = posterStyle(tree, poster, `${data.site.title}: lifelines${everything ? " (every link, records or not)" : ""}`);
+  const drawn = draw(tree, style);
   const heightCm = (drawn.height / drawn.width) * poster.widthCm;
   const svg = drawn.svg.replace(
     /^<svg /,

@@ -56,6 +56,23 @@ pub struct LifePerson {
     /// Where the records place them in a given year (residences and censuses), for the local
     /// events that reached them.
     pub homes: Vec<Home>,
+    /// The fewest links on any path to the root whose label a preset leaves out.
+    pub outside: Outside,
+}
+
+/// For each preset of the evidence filter, the fewest parent links between the root and this
+/// person whose label the preset leaves out, over every path (a person reached twice counts
+/// their cheapest path). "Everything" leaves nothing out, so it is always zero.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Outside {
+    /// Only proven links are in.
+    pub records: u32,
+    /// Proven and supported links are in.
+    pub supported: u32,
+    /// Proven, supported and traditional links are in.
+    pub tradition: u32,
 }
 
 /// A link to a parent and the label on it.

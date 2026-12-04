@@ -8,6 +8,9 @@
 // The view lives in the address (#x=…&y=…&z=…&lod=…&p=…), so a link reopens it.
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomTransform } from "d3-zoom";
+import type { Lifelines } from "../types/generated/Lifelines.ts";
+import { cuts, DEFAULT_FILTER, filtered, filterFromHash, filterToHash, LABEL_NAMES, labelsUsed, linkKey, PRESETS, sameFilter, shownBy, type Cut, type Filter } from "../lib/lifelines/evidence.ts";
+import { draw, type Style } from "../lib/lifelines/svg.ts";
 import type { WebData, WebEra, WebLine, WebMoment, WebPerson, WebPlace, WebPortrait, WebVoyage } from "../lib/lifelines/web.ts";
 
 type Level = 1 | 2 | 3;
@@ -59,13 +62,16 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
 
 function start(): void {
   const frame = document.querySelector<HTMLDivElement>(".ll-frame");
-  const svg = frame?.querySelector<SVGSVGElement>("svg.ll");
-  const view = svg?.querySelector<SVGGElement>("g.viewport");
+  const svg0 = frame?.querySelector<SVGSVGElement>("svg.ll");
+  const view0 = svg0?.querySelector<SVGGElement>("g.viewport");
   const over = frame?.querySelector<HTMLDivElement>(".ll-over");
   const json = document.getElementById("ll-data")?.textContent;
-  if (!frame || !svg || !view || !over || json === undefined || json === null) return;
-  const data = JSON.parse(json) as WebData;
-  const byId = new Map(data.people.map((p) => [p.id, p]));
+  if (!frame || !svg0 || !view0 || !over || json === undefined || json === null) return;
+  let svg: SVGSVGElement = svg0;
+  let view: SVGGElement = view0;
+  // The drawing and its data change when the reader changes the evidence filter.
+  let data = JSON.parse(json) as WebData;
+  let byId = new Map(data.people.map((p) => [p.id, p]));
   const axis = document.querySelector<HTMLDivElement>(".ll-axis");
   const mini = document.querySelector<HTMLDivElement>(".ll-mini");
   const rail = document.querySelector<HTMLElement>(".ll-rail");
@@ -85,6 +91,9 @@ function start(): void {
   let chosen = readLevel();
   let t: ZoomTransform = zoomIdentity;
   let focus: string | null = null;
+  // People the reader tapped keep their names.
+  const tapped = new Set<string>();
+  let movingTimer = 0;
   let highlighted: string | null = null;
   let lineOn: string | null = null;
   // Width and time can be stretched apart: ax and ay multiply the zoom on each axis.
@@ -149,6 +158,10 @@ function start(): void {
     })
     .on("zoom", (event: D3ZoomEvent<HTMLDivElement, unknown>) => {
       const next = event.transform;
+      // The faint labels behind the chart step aside while it moves.
+      frame.classList.add("moving");
+      window.clearTimeout(movingTimer);
+      movingTimer = window.setTimeout(() => frame.classList.remove("moving"), 300);
       // In a stretch mode a user's pinch or wheel stretches one axis instead of zooming.
       if (mode !== "both" && event.sourceEvent !== null && next.k !== t.k) {
         const ratio = next.k / t.k;
@@ -243,6 +256,7 @@ function start(): void {
       if (ax !== 1 || ay !== 1) parts.push(`sx=${ax.toFixed(2)}`, `sy=${ay.toFixed(2)}`);
       if (focus !== null) parts.push(`p=${encodeURIComponent(focus)}`);
       if (highlighted !== null) parts.push(`e=${highlighted}`);
+      parts.push(...filterToHash(filter));
       const hash = `#${parts.join("&")}`;
       if (location.hash !== hash) history.replaceState(null, "", hash);
     }, 300);
@@ -260,6 +274,8 @@ function start(): void {
     ax = num("sx", 0.05, 20) ?? 1;
     ay = num("sy", 0.05, 20) ?? 1;
     clampAspect();
+    const wanted = filterFromHash(params);
+    if (!sameFilter(wanted, filter)) void applyFilter(wanted);
     const e = params.get("e");
     if (e !== null && data.eras.some((q) => q.key === e)) setHighlight(e, false);
     const p = params.get("p");
@@ -426,6 +442,29 @@ function start(): void {
       for (const p of visible.filter((q) => q.gen <= 2).sort((a, b) => a.gen - b.gen)) nameOf(p);
     }
 
+    // Where the filter cuts a link: a dashed chip below the child's bar, "+214".
+    let stubs = 0;
+    const stubCap = lv >= 2 ? (phone() ? 8 : 20) : phone() ? 4 : 10;
+    for (const c of [...cutList].sort((a, b) => b.beyond - a.beyond)) {
+      if (stubs >= stubCap) break;
+      const child = byId.get(c.child);
+      if (!child || !visible.includes(child)) continue;
+      // Small cut branches wait for a closer zoom.
+      if (lv < 2 && c.beyond < 10) continue;
+      const label = `+${c.beyond}`;
+      const w = width(label, 12, 600) + 14;
+      const at = place(sx(child.x) - w / 2 - 10, sy(child.bottom) + 14, w, 18, null);
+      if (at === null) continue;
+      taken.push(at);
+      const b = el("button", "ll-stub", label);
+      b.type = "button";
+      b.dataset["cut"] = linkKey(c.child, c.role);
+      b.title = cutText(c);
+      b.style.transform = `translate(${at.x}px, ${at.y}px)`;
+      parts.push(b);
+      stubs++;
+    }
+
     // Pictures grow as the reader zooms in, into the room around their bar: from the small
     // size up to 240 px wide or 60% of the screen's short side. Labels stay one size.
     const colPx = data.column * base() * t.k * ax;
@@ -567,11 +606,84 @@ function start(): void {
       }
     }
 
-    // The rest of the names, as room allows.
+    // Each event's line gets one small label at its left end, over the bars.
+    if (lv >= 2) {
+      for (const e of data.eras) {
+        if (e.kind !== "event" || e.x1 <= e.x0) continue;
+        const yy = sy(yOfYear(e.from));
+        const x0 = sx(e.x0);
+        if (yy < r.y + 16 || yy > r.y + r.h - 4 || sx(e.x1) < r.x || x0 > W) continue;
+        const text = `${e.short || e.title} ${e.from}`;
+        const w = width(text, 11.5, 600) + 8;
+        const rect = { x: Math.max(x0, r.x + 2), y: yy - 16, w, h: 15 };
+        if (taken.some((q) => hits(q, rect))) continue;
+        taken.push(rect);
+        const div = el("button", "ll-ev", text);
+        div.type = "button";
+        div.dataset["era"] = e.key;
+        div.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+        parts.push(div);
+      }
+    }
+
+    // The rest of the names, within a budget: one a 140 by 28 px cell, and no more than 50 on a
+    // computer or 18 on a phone, so no part of the chart reads as a block of text. Who gets
+    // one: the person the reader chose, then the nearest generations, those with a portrait,
+    // and those joined to their child by a record (proven or supported).
     {
-      const col = data.column * base() * t.k * ax;
-      const rest = [...visible].filter((q) => q.gen > 2 && (lv >= 2 || col >= 4)).sort((a, b) => a.gen - b.gen || b.to - b.from - (a.to - a.from));
-      for (const p of rest.slice(0, 700)) nameOf(p);
+      const budget = Math.min(phone() ? 16 : 36, Math.floor((r.w * r.h) / (160 * 32) / 3));
+      const cells = new Set<string>();
+      const cellOf = (p: WebPerson): string => `${Math.floor(sx(p.x) / 160)},${Math.floor(Math.max(sy(p.top), r.y) / 32)}`;
+      for (const n of parts) {
+        const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(n.style.transform);
+        if (n.classList.contains("ll-name") && m) cells.add(`${Math.floor(Number(m[1]) / 160)},${Math.floor(Number(m[2]) / 32)}`);
+      }
+      let used = parts.filter((n) => n.classList.contains("ll-name")).length;
+      // Family lines whose people cannot be named one by one at this zoom get one label each.
+      if (colPx < 40) {
+        for (const l of data.lines) {
+          const members = visible.filter((q) => l.people.includes(q.id));
+          if (members.length < 4) continue;
+          const x0 = Math.max(sx(l.x0), r.x);
+          const x1 = Math.min(sx(l.x1), W);
+          const top = Math.max(Math.min(...members.map((q) => sy(q.top))), r.y);
+          const bottom = Math.min(Math.max(...members.map((q) => sy(q.bottom))), r.y + r.h);
+          const label = `${l.surname} line · ${l.people.length} people, ${l.from}–${l.to}`;
+          const w = width(label, NAME_PX, 600) + 12;
+          const cx = Math.min(Math.max((x0 + x1) / 2 - w / 2, r.x + 2), W - w - 2);
+          for (const f of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+            const rect = { x: cx, y: top + (bottom - top) * f - 10, w, h: 20 };
+            if (rect.y < r.y || rect.y + rect.h > r.y + r.h || taken.some((q) => hits(q, rect))) continue;
+            const b = el("button", "ll-line-label", label);
+            b.type = "button";
+            b.dataset["line"] = l.key;
+            b.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+            parts.push(b);
+            taken.push({ x: rect.x - 6, y: rect.y - 6, w: rect.w + 12, h: rect.h + 12 });
+            used++;
+            for (const q of members) cells.add(cellOf(q));
+            break;
+          }
+        }
+      }
+      const linked = new Set<string>();
+      for (const q of data.people) {
+        if (q.father && (q.father.label === "proven" || q.father.label === "supported")) linked.add(q.father.id);
+        if (q.mother && (q.mother.label === "proven" || q.mother.label === "supported")) linked.add(q.mother.id);
+      }
+      const score = (q: WebPerson): number => (q.id === focus || tapped.has(q.id) ? -100 : 0) + q.gen * 2 - (q.portrait ? 3 : 0) - (linked.has(q.id) ? 1 : 0);
+      const rest = visible.filter((q) => q.gen > 2 && (lv >= 2 || colPx >= 4)).sort((a, b) => score(a) - score(b) || b.to - b.from - (a.to - a.from));
+      for (const p of rest) {
+        if (used >= budget && p.id !== focus && !tapped.has(p.id)) break;
+        const cell = cellOf(p);
+        if (cells.has(cell) && p.id !== focus) continue;
+        const before = parts.length;
+        nameOf(p);
+        if (parts.length > before) {
+          used++;
+          cells.add(cell);
+        }
+      }
     }
 
     over.replaceChildren(...parts, leaders);
@@ -599,21 +711,17 @@ function start(): void {
       const x1 = Math.min(sx(e.x1), W);
       const y0 = Math.max(top, r.y);
       const y1 = Math.min(bottom, r.y + r.h);
-      if (y1 - y0 < 22 || x1 - x0 < 80) continue;
-      // Bands that overlap stack their titles.
-      let yy = y0 + 4;
-      while (rows.some(([a, b]) => yy < b && yy + 26 > a)) yy += 28;
-      if (yy + 24 > y1) continue;
-      rows.push([yy, yy + 26]);
-      const text = `${e.title.toUpperCase()}  ${e.from}–${String(e.to).slice(-2)}`;
-      const tw = width(text, 20, 700) * 1.25 + 40;
-      for (let x = x0 + 8; x + Math.min(tw, x1 - x0) <= x1 + 1; x += Math.max(tw + 120, W * 0.8)) {
-        const div = el("div", "ll-wm", text);
-        div.style.transform = `translate(${x}px, ${yy}px)`;
-        out.push(div);
-      }
+      if (y1 - y0 < 16 || x1 - x0 < 80) continue;
+      // One small faint title at the band's left edge; overlapping bands stack theirs.
+      let yy = y0 + 2;
+      while (rows.some(([a, b]) => yy < b && yy + 14 > a)) yy += 15;
+      if (yy + 14 > y1) continue;
+      rows.push([yy, yy + 14]);
+      const div = el("div", "ll-wm", `${e.title} ${e.from}–${e.to}`);
+      div.style.transform = `translate(${x0 + 4}px, ${yy}px)`;
+      out.push(div);
     }
-    // Family lines: at Overview always; closer in, while the line is in view.
+    // The family lines in view, for the pinned header; a faint tint marks a line while lit.
     const shownLines: { l: WebLine; x: number; w: number }[] = [];
     for (const l of data.lines) {
       const x0 = Math.max(sx(l.x0), r.x);
@@ -622,11 +730,8 @@ function start(): void {
       const bottom = Math.min(sy(yOfYear(l.from)), r.y + r.h);
       if (x1 - x0 < 24 || bottom - top < 60) continue;
       shownLines.push({ l, x: (x0 + x1) / 2, w: x1 - x0 });
-      const div = el("div", `ll-line-wm${l.key === lineOn ? " on" : ""}`, l.surname.toUpperCase());
-      div.style.transform = `translate(${(x0 + x1) / 2}px, ${(top + bottom) / 2}px) translate(-50%, -50%) rotate(-90deg)`;
-      div.style.fontSize = `${Math.min(64, Math.max(18, (x1 - x0) * 0.5))}px`;
-      out.push(div);
-      const band = el("div", `ll-line-band${l.key === lineOn ? " on" : ""}`);
+      if (l.key !== lineOn) continue;
+      const band = el("div", "ll-line-band on");
       band.style.cssText = `left:${x0}px;width:${x1 - x0}px;top:${top}px;height:${bottom - top}px`;
       out.push(band);
     }
@@ -1057,7 +1162,12 @@ function start(): void {
     showCard(parts, x, y);
   };
   const eraCard = (e: WebEra, x: number, y: number): void => {
-    const parts: HTMLElement[] = [el("h3", "", e.title), el("p", "", e.from === e.to ? String(e.from) : `${e.from} to ${e.to}`), el("p", "", e.note), el("p", "ll-card-note", whoWasThere(e))];
+    // Who it reached and why: alive then and living in one of its places.
+    const places = [...new Set(e.people.map((q) => q.place))];
+    const list = e.people.map((q) => byId.get(q.id)?.name ?? "").filter((x) => x !== "");
+    const shown = list.slice(0, 8).join(", ") + (list.length > 8 ? ` and ${list.length - 8} more` : "");
+    const why = `Reached ${e.people.length} ${e.people.length === 1 ? "ancestor" : "ancestors"} living in ${places.slice(0, 3).join(", ")}${places.length > 3 ? " and elsewhere" : ""} ${e.from === e.to ? `in ${e.from}` : `between ${e.from} and ${e.to}`}: ${shown}.`;
+    const parts: HTMLElement[] = [el("h3", "", e.title), el("p", "", e.from === e.to ? String(e.from) : `${e.from} to ${e.to}`), el("p", "", e.note), el("p", "ll-card-note", why)];
     if (e.kind === "era") parts.push(el("p", "muted", "The faint tint behind the bars covers the ancestors it reached."));
     const go = el("button", "ll-go", "Show it on the chart →");
     go.type = "button";
@@ -1068,6 +1178,196 @@ function start(): void {
     parts.push(go, copyLink());
     showCard(parts, x, y);
   };
+  // The evidence filter. The page is drawn at the default; the whole tree is fetched when needed
+  // and the chart redrawn from it, the people who stay sliding to their new places.
+  let filter: Filter = DEFAULT_FILTER;
+  let drawnFilter: Filter = DEFAULT_FILTER;
+  let cutList: Cut[] = [];
+  let whole: Promise<{ style: Style; lifelines: Lifelines } | null> | null = null;
+  const loadWhole = (): Promise<{ style: Style; lifelines: Lifelines } | null> =>
+    (whole ??= fetch("lifelines-data.json")
+      .then((r) => (r.ok ? (r.json() as Promise<{ style: Style; lifelines: Lifelines }>) : null))
+      .catch(() => null));
+  let names = new Map<string, string>();
+  const cutText = (c: Cut): string =>
+    `${c.beyond} ${c.beyond === 1 ? "ancestor" : "ancestors"} beyond ${c.label === "open" ? "an" : "a"} ${c.label} link (${c.role === "f" ? "Father" : "Mother"}: ${names.get(c.parent) ?? "someone"})`;
+  const filterName = (f: Filter): string => {
+    const preset = PRESETS.find((q) => q.kept.length === f.kept.length && q.kept.every((l) => f.kept.includes(l)));
+    const base = preset?.name ?? "Custom";
+    const extra = f.allow === null ? " + all" : f.allow > 0 ? ` + ${f.allow}` : "";
+    return `${base}${extra}${f.links.length > 0 ? " ✎" : ""}`;
+  };
+  const applyFilter = async (next: Filter): Promise<void> => {
+    const got = await loadWhole();
+    if (got === null) return;
+    const all = got.lifelines;
+    if (names.size === 0) names = new Map(all.people.map((q) => [q.id, q.name]));
+    const shown = shownBy(all.root, all.people, next);
+    filter = next;
+    cutList = cuts(all.people, shown);
+    const btn = document.querySelector<HTMLButtonElement>("[data-filter]");
+    if (btn) btn.textContent = `${filterName(next)} ▾`;
+    if (!sameFilter(next, drawnFilter)) {
+      drawnFilter = next;
+      const W = frame.clientWidth;
+      const H = frame.clientHeight;
+      const before = new Map(data.people.map((q) => [q.id, sx(q.x)]));
+      const rootX = byId.get(data.root);
+      const keepX = rootX === undefined ? W / 2 : sx(rootX.x);
+      const midYear = yearAt(H / 2);
+      const pxScale = t.k * base();
+      const d = draw(filtered(all, shown), got.style, svg.getAttributeNames().map((a) => `${a}="${svg.getAttribute(a) ?? ""}"`).join(" "));
+      const box = document.createElement("div");
+      box.innerHTML = d.svg;
+      const fresh = box.querySelector<SVGSVGElement>("svg");
+      const freshView = fresh?.querySelector<SVGGElement>("g.viewport");
+      if (!fresh || !freshView || !d.web) return;
+      svg.replaceWith(fresh);
+      svg = fresh;
+      view = freshView;
+      data = d.web;
+      byId = new Map(data.people.map((q) => [q.id, q]));
+      const k = pxScale / base();
+      const root = byId.get(data.root);
+      t = zoomIdentity.translate(keepX - k * ax * base() * (root?.x ?? data.width / 2), H / 2 - k * ay * base() * yOfYear(midYear)).scale(k);
+      select(frame).property("__zoom", t);
+      view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
+      // Each person who stays slides from where they were; newcomers fade in.
+      const unit = t.k * ax * base();
+      for (const a of svg.querySelectorAll<SVGElement>(".person[data-id]")) {
+        const was = before.get(a.dataset["id"] ?? "");
+        const p = byId.get(a.dataset["id"] ?? "");
+        if (reduced || p === undefined) continue;
+        if (was === undefined) {
+          a.style.opacity = "0";
+        } else {
+          const shift = (was - sx(p.x)) / unit;
+          if (Math.abs(shift) < 0.01) continue;
+          a.style.transition = "none";
+          a.style.transform = `translate(${shift}px, 0)`;
+        }
+      }
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          for (const a of svg.querySelectorAll<SVGElement>(".person[data-id]")) {
+            a.style.transition = "transform .45s ease, opacity .45s ease";
+            a.style.transform = "";
+            a.style.opacity = "";
+          }
+        }),
+      );
+      const count = document.querySelector("#ll-title span");
+      if (count) count.textContent = `${data.people.length} lives`;
+      buildMini();
+    }
+    if (filterBox?.open) fillFilterBox();
+    schedule();
+    saveHashSoon();
+  };
+
+  const filterBox = document.querySelector<HTMLDialogElement>(".ll-filter");
+  const fillFilterBox = (): void => {
+    if (!filterBox) return;
+    void loadWhole().then((got) => {
+      if (got === null) return;
+      const all = got.lifelines;
+      const count = (f: Filter): number => shownBy(all.root, all.people, f).size;
+      const used = labelsUsed(all.people);
+      const presets = filterBox.querySelector(".ll-presets");
+      const labels = filterBox.querySelector(".ll-labels");
+      const allow = filterBox.querySelector(".ll-allow");
+      const list = filterBox.querySelector(".ll-cut-list");
+      if (!presets || !labels || !allow || !list) return;
+      presets.replaceChildren(
+        ...PRESETS.map((q) => {
+          const b = el("button", "", `${q.name} · ${count({ ...filter, kept: q.kept })}`);
+          b.type = "button";
+          b.setAttribute("aria-pressed", String(q.kept.length === filter.kept.length && q.kept.every((l) => filter.kept.includes(l))));
+          b.addEventListener("click", () => void applyFilter({ ...filter, kept: q.kept }));
+          return b;
+        }),
+      );
+      labels.replaceChildren(
+        ...used.map((l) => {
+          const on = filter.kept.includes(l);
+          const next = on ? filter.kept.filter((q) => q !== l) : [...filter.kept, l];
+          const row = el("label", "");
+          const box = el("input", "");
+          box.type = "checkbox";
+          box.checked = on;
+          box.addEventListener("change", () => void applyFilter({ ...filter, kept: next }));
+          const links = all.people.filter((q) => q.father?.label === l).length + all.people.filter((q) => q.mother?.label === l).length;
+          row.append(box, el("span", "", `${LABEL_NAMES[l]} (${links} links)`), el("span", "count", `${count(on ? filter : { ...filter, kept: next })} people`));
+          return row;
+        }),
+      );
+      allow.replaceChildren(
+        ...[0, 1, 2, 3, null].map((n) => {
+          const row = el("label", "");
+          const radio = el("input", "");
+          radio.type = "radio";
+          radio.name = "ll-allow";
+          radio.checked = filter.allow === n;
+          radio.addEventListener("change", () => void applyFilter({ ...filter, allow: n }));
+          row.append(radio, el("span", "", n === null ? "All" : String(n)), el("span", "count", String(count({ ...filter, allow: n }))));
+          return row;
+        }),
+      );
+      const top = [...cutList].sort((a, b) => b.beyond - a.beyond).slice(0, 8);
+      const items: HTMLElement[] = [];
+      if (filter.links.length > 0) {
+        items.push(el("h3", "", "Links you allowed"));
+        const ul = el("ul", "");
+        for (const k of filter.links) {
+          const [child = "", role = ""] = k.split(".");
+          const li = el("li", "", `${names.get(child) ?? child}'s ${role === "f" ? "father" : "mother"} `);
+          const b = el("button", "", "Remove");
+          b.type = "button";
+          b.addEventListener("click", () => void applyFilter({ ...filter, links: filter.links.filter((q) => q !== k) }));
+          li.append(b);
+          ul.append(li);
+        }
+        items.push(ul);
+      }
+      if (top.length > 0) {
+        items.push(el("h3", "", "Biggest cut-off branches"));
+        const ul = el("ul", "");
+        for (const c of top) {
+          const li = el("li", "", `+${c.beyond} beyond ${names.get(c.child) ?? c.child}'s ${c.label} link to ${c.role === "f" ? "father" : "mother"} ${names.get(c.parent) ?? ""} `);
+          const b = el("button", "", "Allow this link");
+          b.type = "button";
+          b.addEventListener("click", () => void applyFilter({ ...filter, links: [...filter.links, linkKey(c.child, c.role)] }));
+          li.append(b);
+          ul.append(li);
+        }
+        items.push(ul);
+      }
+      list.replaceChildren(...items);
+    });
+  };
+  document.querySelector("[data-filter]")?.addEventListener("click", () => {
+    if (!filterBox) return;
+    fillFilterBox();
+    filterBox.showModal();
+  });
+  filterBox?.querySelector("[data-filter-close]")?.addEventListener("click", () => filterBox.close());
+  const cutCard = (c: Cut, x: number, y: number): void => {
+    const b = el("button", "ll-allow-link", "Allow this link");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      hideCard();
+      void applyFilter({ ...filter, links: [...filter.links, linkKey(c.child, c.role)] });
+    });
+    const more = el("button", "ll-allow-link", "Change the filter");
+    more.type = "button";
+    more.addEventListener("click", () => {
+      hideCard();
+      fillFilterBox();
+      filterBox?.showModal();
+    });
+    showCard([el("h3", "", `+${c.beyond} hidden`), el("p", "", `${cutText(c)}. The filter shows only ${filterName(filter)} links.`), b, more], x, y);
+  };
+
   /** The whole picture, uncropped, over the chart. */
   const photoBox = (p: WebPerson): void => {
     const box = document.querySelector<HTMLDialogElement>(".ll-photo");
@@ -1122,13 +1422,18 @@ function start(): void {
     const rect = frame.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
-    const withData = target.closest<HTMLElement | SVGElement>("[data-id],[data-voyage],[data-place],[data-era],[data-child],[data-moment],[data-line]");
+    const withData = target.closest<HTMLElement | SVGElement>("[data-id],[data-voyage],[data-place],[data-era],[data-child],[data-moment],[data-line],[data-cut]");
     if (withData === null) {
       hideCard();
       clearHighlight();
       return;
     }
     const d = withData.dataset;
+    if (d["cut"] !== undefined) {
+      const c = cutList.find((q) => linkKey(q.child, q.role) === d["cut"]);
+      if (c) cutCard(c, x, y);
+      return;
+    }
     if (d["moment"] !== undefined) {
       const m = data.moments.find((q) => q.key === d["moment"]);
       if (m) momentCard(m, x, y);
@@ -1162,6 +1467,7 @@ function start(): void {
     }
     const p = byId.get(d["id"] ?? "");
     if (!p) return;
+    tapped.add(p.id);
     const est = target.closest<SVGElement>("[data-est]")?.dataset["est"];
     if (est !== undefined) personCard(p, x, y, `Faded end: the ${est === "from" ? "birth" : "death"} year is estimated.`);
     else personCard(p, x, y);
@@ -1247,6 +1553,8 @@ function start(): void {
   buildMini();
   if (!applyHash()) home();
   schedule();
+  // The whole tree comes after the page is up, for the stubs and the filter's counts.
+  window.setTimeout(() => void applyFilter(filter), 400);
 }
 
 /** The box of a portrait to show, in image pixels, at 3:4 around the head. */

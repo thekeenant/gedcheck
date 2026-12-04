@@ -7,9 +7,10 @@ use super::Site;
 use super::gazetteer;
 use super::person::link_label;
 use super::sources;
+use super::view::Label;
 use super::view::lifelines::{
     Crop, History, Home, LifeEvent, LifePerson, LifePortrait, Lifelines, Moment, MomentKind,
-    ParentLink, PhotoInfo, Picture, PictureKind, Place,
+    Outside, ParentLink, PhotoInfo, Picture, PictureKind, Place,
 };
 use crate::dates::year_range;
 use crate::gedcom::Node;
@@ -102,7 +103,16 @@ pub fn data(
             } else {
                 homes(rec, &place)
             },
+            outside: Outside::default(),
         });
+    }
+    let links: Vec<_> = people
+        .iter()
+        .map(|p| (p.id.clone(), p.father.clone(), p.mother.clone()))
+        .collect();
+    let counts = outside_counts(&id(site.root), &links);
+    for p in &mut people {
+        p.outside = counts.get(&p.id).copied().unwrap_or_default();
     }
     Lifelines {
         year,
@@ -110,6 +120,51 @@ pub fn data(
         people,
         history: history.cloned(),
     }
+}
+
+/// Each person's [`Outside`] counts, from the root up through `(id, father, mother)` links.
+/// People the root does not reach are left out.
+pub fn outside_counts(
+    root: &str,
+    people: &[(String, Option<ParentLink>, Option<ParentLink>)],
+) -> BTreeMap<String, Outside> {
+    let parents: BTreeMap<&str, Vec<&ParentLink>> = people
+        .iter()
+        .map(|(id, f, m)| (id.as_str(), f.iter().chain(m.iter()).collect()))
+        .collect();
+    // One cheapest-path search per preset: a link costs one when its label is left out.
+    let search = |kept: &[Label]| -> BTreeMap<String, u32> {
+        let mut best: BTreeMap<String, u32> = BTreeMap::new();
+        let mut queue = std::collections::BinaryHeap::new();
+        queue.push(std::cmp::Reverse((0u32, root.to_owned())));
+        while let Some(std::cmp::Reverse((cost, who))) = queue.pop() {
+            if best.contains_key(&who) {
+                continue;
+            }
+            for link in parents.get(who.as_str()).into_iter().flatten() {
+                let next = cost + u32::from(!kept.contains(&link.label));
+                if !best.contains_key(&link.id) {
+                    queue.push(std::cmp::Reverse((next, link.id.clone())));
+                }
+            }
+            best.insert(who, cost);
+        }
+        best
+    };
+    let records = search(&[Label::Proven]);
+    let supported = search(&[Label::Proven, Label::Supported]);
+    let tradition = search(&[Label::Proven, Label::Supported, Label::Traditional]);
+    records
+        .into_iter()
+        .map(|(id, r)| {
+            let o = Outside {
+                records: r,
+                supported: supported.get(&id).copied().unwrap_or(r),
+                tradition: tradition.get(&id).copied().unwrap_or(r),
+            };
+            (id, o)
+        })
+        .collect()
 }
 
 /// Residences and censuses with a year and a place.
