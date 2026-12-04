@@ -588,7 +588,7 @@ fn finish(
         )?;
     }
     stamp_pages(built)?;
-    seo(built, &family.site.url, &family.site.title)?;
+    seo(built, &family.site.url, &family.site.title, &family.site.indexed)?;
     Ok(format!(
         "finished {}: {} generated pages indexed, {added} hand-written pages added, \
          {copied} static files copied, {images} record images\n",
@@ -797,9 +797,23 @@ fn stamp_pages(site: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Search-engine basics so the site can be found: a canonical link and
-/// preview tags on every page, `sitemap.xml` with every page open to indexing, and `robots.txt`.
-fn seo(site: &Path, site_url: &str, site_title: &str) -> anyhow::Result<()> {
+/// An allowlist `robots.txt`: the home page, each indexed page, and what they need to render;
+/// `Disallow: /` covers the rest (the most specific rule wins).
+fn robots(site_url: &str, indexed: &[String]) -> String {
+    let mut out = String::from("User-agent: *\nAllow: /$\n");
+    for page in indexed {
+        let _ = writeln!(out, "Allow: /{}$", page.trim_start_matches('/'));
+    }
+    let _ = write!(
+        out,
+        "Allow: /style.css\nAllow: /assets/\nDisallow: /\n\nSitemap: {site_url}sitemap.xml\n"
+    );
+    out
+}
+
+/// Search-engine basics: a canonical link and preview tags on every page, and a `robots.txt`
+/// and `sitemap.xml` that open only the `indexed` pages to search engines.
+fn seo(site: &Path, site_url: &str, site_title: &str, indexed: &[String]) -> anyhow::Result<()> {
     let mut urls = Vec::new();
     for (dir, prefix) in [(site.to_path_buf(), ""), (site.join("people"), "people/")] {
         let mut paths: Vec<_> = std::fs::read_dir(&dir)?
@@ -824,7 +838,7 @@ fn seo(site: &Path, site_url: &str, site_title: &str) -> anyhow::Result<()> {
                 std::fs::write(&path, &tagged)
                     .with_context(|| format!("writing {}", path.display()))?;
             }
-            if !tagged.contains("content=\"noindex\"") && name != "search.html" {
+            if !tagged.contains("content=\"noindex\"") && indexed.contains(&rel) {
                 urls.push(rel);
             }
         }
@@ -841,10 +855,7 @@ fn seo(site: &Path, site_url: &str, site_title: &str) -> anyhow::Result<()> {
     }
     map.push_str("</urlset>\n");
     std::fs::write(site.join("sitemap.xml"), map)?;
-    std::fs::write(
-        site.join("robots.txt"),
-        format!("User-agent: *\nAllow: /\n\nSitemap: {site_url}sitemap.xml\n"),
-    )?;
+    std::fs::write(site.join("robots.txt"), robots(site_url, indexed))?;
     Ok(())
 }
 

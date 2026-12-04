@@ -34,10 +34,20 @@ pub struct Site {
     /// tree whose NICK fields hold other things, as trees imported from some sites do.
     #[serde(default = "shown")]
     pub nicknames: bool,
+    /// The only pages search engines may crawl, relative to the site folder. `robots.txt`
+    /// allows these (and the stylesheet and images they need) and blocks everything else,
+    /// so person pages, records and the tree stay out of search results. The sitemap lists
+    /// only these pages.
+    #[serde(default = "home_and_about")]
+    pub indexed: Vec<String>,
 }
 
 fn shown() -> bool {
     true
+}
+
+fn home_and_about() -> Vec<String> {
+    vec!["index.html".into(), "about.html".into()]
 }
 
 #[derive(Debug, Default, Deserialize)]
