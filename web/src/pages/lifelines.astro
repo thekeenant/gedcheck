@@ -46,6 +46,7 @@ const countries = drawn.web?.countries ?? [];
     <button type="button" class="ll-btn" data-level="3">Full</button>
   </div>
 </div>
+<div class="ll-scope" role="status" hidden><span></span><button type="button" class="ll-btn" data-scope-clear>Clear</button></div>
 <div class="ll-stage">
   <div class="ll-frame">
     <div class="ll-under" aria-hidden="true"></div>
@@ -75,6 +76,16 @@ const countries = drawn.web?.countries ?? [];
   <h2 id="ll-filter-title">Which ancestors to show</h2>
   <p class="ll-filter-lead">Supported only shows ancestors linked to you entirely by records. Each step up allows one more link that rests on compiled trees or tradition.</p>
   <div class="ll-presets" role="group" aria-label="Presets"></div>
+  <fieldset class="ll-family"><legend>One person's family</legend>
+    <div class="ll-rel" role="group" aria-label="Which of their family">
+      <button type="button" data-rel="anc">Ancestors</button>
+      <button type="button" data-rel="desc">Descendants</button>
+      <button type="button" data-rel="line">Both</button>
+    </div>
+    <p class="ll-rel-hint ll-filter-hint"></p>
+    <div class="ll-who-row"><input type="search" class="ll-who" placeholder="Type a name" aria-label="Whose family" autocomplete="off" spellcheck="false" enterkeyhint="go" /><button type="button" class="ll-btn" data-scope-clear hidden>Clear</button></div>
+    <ul class="ll-who-list"></ul>
+  </fieldset>
   <fieldset><legend>Links to show <span class="ll-filter-hint">(the change each would make)</span></legend><div class="ll-labels"></div></fieldset>
   <fieldset><legend>Allow links outside that</legend><div class="ll-allow"></div></fieldset>
   <div class="ll-cut-list"></div>
@@ -103,6 +114,7 @@ const countries = drawn.web?.countries ?? [];
   <p>The faint tints across the bars are eras, over the ancestors they reached; a thin red line at a year is an event, drawn across everyone it reached; the timeline at the edge shows every era (a bar) and single event (a tick) from the earliest ancestor to today, with a box round the years in view. Tap an era or event, there or in the list of what was happening, to go to it and light up the people it touched.</p>
   <p>Family lines are where a surname passed from father to child. The names along the top are the lines in view; zoomed out, a line's people share one label such as "Example line · 23 people". Tap either to see the whole line.</p>
   <p>The button beside the title chooses which ancestors to show by how their links are supported. Supported only shows ancestors linked to you entirely by records. Each step up allows one more link that rests on compiled trees or tradition. "+N" below a bar counts the ancestors hidden beyond a link; tap it to allow that link.</p>
+  <p>To see only one person's family, open that button and type their name, or tap them and choose under "Show only": their ancestors, their descendants (the lines from them down to you) or both. A bar under the title says whose family is showing; Clear goes back to everyone.</p>
   <p>Pinch or scroll to zoom. The ↕↔ button switches zooming to stretch only time (↕) or only width (↔): stretch time to spread a crowded century, or width to fit more names side by side. On a computer, Shift with the wheel stretches time and Alt with the wheel stretches width. Start and Show all put the proportions back; Show all fits everyone the filter shows.</p>
   <p>Pictures grow as you zoom in; tap one to see the whole picture.</p>
   <p>Zoom in to see more names, faces and places. Tap anything for what it is. The address keeps the view, so a link opens where you are.</p>
@@ -119,7 +131,7 @@ body.app>header{display:none}
 body.app.show-header>header{display:block}
 body.app>footer{display:none}
 body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex}
-.ll-app{flex:1;display:flex;flex-direction:column;min-height:0;--ll-ui-bg:var(--bg,#fff);--ll-ui-text:var(--text,#202122);--ll-ui-rule:var(--rule,#a2a9b1);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-ui-text);background:var(--ll-ui-bg)}
+.ll-app{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0;--ll-ui-bg:var(--bg,#fff);--ll-ui-text:var(--text,#202122);--ll-ui-rule:var(--rule,#a2a9b1);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-ui-text);background:var(--ll-ui-bg)}
 .ll-top{display:flex;align-items:center;gap:.5rem;padding:max(.35rem,env(safe-area-inset-top)) max(.6rem,env(safe-area-inset-right)) .35rem max(.6rem,env(safe-area-inset-left));border-bottom:1px solid var(--ll-ui-rule)}
 .ll-top h1{font-size:1.05rem;margin:0;flex:1;min-width:0;font-family:inherit;border:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ll-top h1 span{font-weight:400;font-size:.85rem}
@@ -230,6 +242,21 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-filter label{display:flex;gap:.5rem;align-items:center;padding:.3rem 0;min-height:32px}
 .ll-filter .count{margin-left:auto;color:var(--ll-muted);font-variant-numeric:tabular-nums}
 .ll-presets{display:flex;flex-wrap:wrap;gap:.4rem}
+.ll-scope{display:flex;align-items:center;gap:.5rem;padding:.2rem max(.6rem,env(safe-area-inset-right)) .2rem max(.6rem,env(safe-area-inset-left));border-bottom:1px solid var(--ll-ui-rule);font-size:14px;min-width:0}
+.ll-scope[hidden]{display:none}
+.ll-scope span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.ll-scope .ll-btn{min-height:30px;font-size:13px;padding:.1em .7em}
+.ll-rel{display:flex;gap:.3rem;flex-wrap:wrap;margin:.2rem 0}
+.ll-rel button,.ll-only button{border:1px solid var(--ll-rule);border-radius:999px;background:var(--ll-bg);color:var(--ll-text);padding:.3rem .7rem;font:inherit;font-size:14px;cursor:pointer}
+.ll-rel button[aria-pressed=true],.ll-only button[aria-pressed=true]{background:var(--ll-text);color:var(--ll-bg)}
+.ll-rel-hint{margin:.2rem 0 .4rem}
+.ll-who-row{display:flex;gap:.4rem}
+.ll-who{flex:1;min-width:0;font:inherit;font-size:16px;padding:.35rem .5rem;border:1px solid var(--ll-rule);border-radius:8px;background:var(--ll-bg);color:var(--ll-text)}
+.ll-who-list{list-style:none;margin:.3rem 0 0;padding:0}
+.ll-who-list button{display:flex;gap:.5rem;width:100%;text-align:left;font:inherit;font-size:14px;border:0;border-bottom:1px solid var(--ll-rule);background:none;color:var(--ll-text);padding:.4rem .2rem;cursor:pointer;min-height:36px;align-items:center}
+.ll-who-list button:hover,.ll-who-list button:focus-visible{background:var(--ll-era-strong)}
+.ll-only{display:flex;flex-wrap:wrap;gap:.3rem;margin:.1rem 0 .4rem}
+.ll-only-label{margin:.5rem 0 0;font-size:13px;color:var(--ll-muted)}
 .ll-presets button{border:1px solid var(--ll-rule);border-radius:999px;background:var(--ll-bg);color:var(--ll-text);padding:.35rem .7rem;font:inherit;font-size:14px;cursor:pointer}
 .ll-presets button[aria-pressed=true]{background:var(--ll-text);color:var(--ll-bg)}
 .ll-allow{display:flex;flex-wrap:wrap;gap:.2rem 1rem}

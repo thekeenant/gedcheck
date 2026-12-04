@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fitAll, minZoom } from "./zoom.ts";
+import { fitAll, frameBox, MAX_ZOOM, minZoom } from "./zoom.ts";
 
 const fits = (k: number, view: { w: number; h: number }, drawing: { w: number; h: number }, unit: number, ax: number, ay: number): boolean =>
   drawing.w * unit * ax * k <= view.w && drawing.h * unit * ay * k <= view.h;
@@ -43,4 +43,43 @@ test("fitting all shows the whole drawing inside the room with its margin, centr
     // And the floor lets the reader zoom out at least that far.
     assert.ok(minZoom(room, drawing, unit, 1, 1) <= v.k);
   }
+});
+
+test("going to an era frames its whole span, not a slice of it", () => {
+  const room = { x: 136, y: 26, w: 1144, h: 674 };
+  const unit = 1.28;
+  // A famine across 600 columns' worth of width and 3 years.
+  const box = { x0: 100, x1: 700, y0: 4000, y1: 4012 };
+  const v = frameBox(room, box, unit, 1, 1, { w: 60, h: 120 }, 0.05);
+  const left = v.x + v.k * unit * box.x0;
+  const right = v.x + v.k * unit * box.x1;
+  const top = v.y + v.k * unit * box.y0;
+  const bottom = v.y + v.k * unit * box.y1;
+  assert.ok(left >= room.x && right <= room.x + room.w, `width ${left}..${right}`);
+  assert.ok(top >= room.y && bottom <= room.y + room.h, `height ${top}..${bottom}`);
+  // It fills the room one way or the other, with a little padding.
+  assert.ok(right - left > room.w * 0.85 || bottom - top > room.h * 0.85);
+  // Centred.
+  assert.ok(Math.abs((left + right) / 2 - (room.x + room.w / 2)) < 1);
+});
+
+test("a single-year event on one person does not zoom all the way in", () => {
+  const room = { x: 0, y: 0, w: 1000, h: 700 };
+  const v = frameBox(room, { x0: 500, x1: 500, y0: 3000, y1: 3000 }, 1, 1, 1, { w: 60, h: 120 }, 0.05);
+  assert.ok(v.k < MAX_ZOOM / 10, `k ${v.k}`);
+  // The minimum box (60 by 120 units) fits.
+  assert.ok(v.k * 60 <= room.w && v.k * 120 <= room.h);
+  assert.ok(Math.abs(v.x + v.k * 500 - 500) < 1 && Math.abs(v.y + v.k * 3000 - 350) < 1);
+});
+
+test("stretch is kept when framing an era", () => {
+  const room = { x: 0, y: 0, w: 1000, h: 700 };
+  const box = { x0: 0, x1: 400, y0: 0, y1: 100 };
+  const v = frameBox(room, box, 1, 2, 3, { w: 1, h: 1 }, 0);
+  assert.ok(v.k * 2 * 400 <= 1000 + 1e-9 && v.k * 3 * 100 <= 700 + 1e-9);
+});
+
+test("framing never zooms out past the floor", () => {
+  const v = frameBox({ x: 0, y: 0, w: 100, h: 100 }, { x0: 0, x1: 1e6, y0: 0, y1: 1 }, 1, 1, 1, { w: 1, h: 1 }, 0, 0.5);
+  assert.equal(v.k, 0.5);
 });

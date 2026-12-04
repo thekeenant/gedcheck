@@ -37,3 +37,26 @@ export function fitAll(room: { x: number; y: number; w: number; h: number }, dra
     y: room.y + (room.h - k * unit * drawing.h) / 2,
   };
 }
+
+/** A part of the drawing, in drawing units: x0..x1 across, y0..y1 down. */
+export interface Box {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/**
+ * The view that shows all of `box` in `room`, centred, with `pad` (a share of the room) clear on
+ * each side, keeping the stretch `ax`, `ay`. A box smaller than `least` (drawing units) is framed
+ * as if that size, so a one-year event on one person opens a readable stretch around it rather
+ * than the deepest zoom; and the zoom never goes below `floor`.
+ */
+export function frameBox(room: { x: number; y: number; w: number; h: number }, box: Box, unit: number, ax: number, ay: number, least: Size, pad = 0.05, floor = 0): View {
+  const bw = Math.max(box.x1 - box.x0, least.w);
+  const bh = Math.max(box.y1 - box.y0, least.h);
+  const k = Math.min(MAX_ZOOM, Math.max(floor, Math.min((room.w * (1 - 2 * pad)) / (unit * ax * bw), (room.h * (1 - 2 * pad)) / (unit * ay * bh))));
+  const cx = (box.x0 + box.x1) / 2;
+  const cy = (box.y0 + box.y1) / 2;
+  return { k, x: room.x + room.w / 2 - k * unit * ax * cx, y: room.y + room.h / 2 - k * unit * ay * cy };
+}

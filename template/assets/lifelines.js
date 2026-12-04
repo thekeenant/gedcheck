@@ -4589,7 +4589,99 @@
 		}
 		return `<g class="lines lod-1">${out.join("")}</g>`;
 	}
-	// src/lib/lifelines/zoom.ts
+	// src/lib/lifelines/lineage.ts
+	var RELS = [
+		"anc",
+		"desc",
+		"line"
+	];
+	var walk = (start, known, next) => {
+		const seen = /* @__PURE__ */ new Set();
+		if (!known.has(start)) return seen;
+		const queue = [start];
+		for (let i = 0; i < queue.length; i++) {
+			const id = queue[i];
+			if (seen.has(id)) continue;
+			seen.add(id);
+			for (const n of next(id)) if (!seen.has(n)) queue.push(n);
+		}
+		return seen;
+	};
+	/** The person and everyone above them. */
+	function ancestorsOf(people, id) {
+		const byId = new Map(people.map((p) => [p.id, p]));
+		return walk(id, new Set(byId.keys()), (q) => {
+			const p = byId.get(q);
+			return p === void 0 ? [] : [p.father?.id, p.mother?.id].filter((x) => x !== void 0);
+		});
+	}
+	/** The person and every line down from them. */
+	function descendantsOf(people, id) {
+		const children = /* @__PURE__ */ new Map();
+		for (const p of people) for (const l of [p.father, p.mother]) {
+			if (l === null) continue;
+			const list = children.get(l.id);
+			if (list === void 0) children.set(l.id, [p.id]);
+			else list.push(p.id);
+		}
+		return walk(id, new Set(people.map((p) => p.id)), (q) => children.get(q) ?? []);
+	}
+	/** Generations back from `root` to each of their ancestors, by the shortest way. */
+	function generationsFrom(people, root) {
+		const byId = new Map(people.map((p) => [p.id, p]));
+		const out = /* @__PURE__ */ new Map();
+		if (!byId.has(root)) return out;
+		out.set(root, 0);
+		const queue = [root];
+		for (let i = 0; i < queue.length; i++) {
+			const id = queue[i];
+			const p = byId.get(id);
+			const g = (out.get(id) ?? 0) + 1;
+			for (const l of [p?.father, p?.mother]) if (l != null && byId.has(l.id) && !out.has(l.id)) {
+				out.set(l.id, g);
+				queue.push(l.id);
+			}
+		}
+		return out;
+	}
+	/** The people a choice keeps, before the evidence filter. */
+	function inScope(people, s) {
+		if (s.rel === "anc") return ancestorsOf(people, s.of);
+		if (s.rel === "desc") return descendantsOf(people, s.of);
+		return /* @__PURE__ */ new Set([...ancestorsOf(people, s.of), ...descendantsOf(people, s.of)]);
+	}
+	/** The people in `ids`, with only the links between them. */
+	var among = (people, ids) => people.filter((p) => ids.has(p.id)).map((p) => ({
+		id: p.id,
+		father: p.father !== null && ids.has(p.father.id) ? p.father : null,
+		mother: p.mother !== null && ids.has(p.mother.id) ? p.mother : null
+	}));
+	/**
+	* Who the chart shows: of the people the evidence filter shows (`shown`), those the choice keeps
+	* by links the filter shows, joined to whoever the chart is drawn from. When the filter hides the
+	* person themselves, the choice is set aside and `shown` comes back as it is.
+	*/
+	function narrow(people, root, shown, s) {
+		if (s === null || !shown.has(s.of)) return new Set(shown);
+		const seen = among(people, shown);
+		return ancestorsOf(among(seen, inScope(seen, s)), scopeRoot(root, s));
+	}
+	/** Whom the chart is drawn from: the person, for their ancestors; otherwise the root. */
+	var scopeRoot = (root, s) => s !== null && s.rel === "anc" ? s.of : root;
+	/** The choice as the address keeps it: `of=I12&rel=desc`. */
+	var scopeToHash = (s) => s === null ? [] : [`of=${s.of}`, `rel=${s.rel}`];
+	function scopeFromHash(h) {
+		const of = h.get("of");
+		if (of === null || !/^[\w-]+$/.test(of)) return null;
+		const rel = h.get("rel");
+		return {
+			of,
+			rel: RELS.find((r) => r === rel) ?? "desc"
+		};
+	}
+	var sameScope = (a, b) => a === null ? b === null : b !== null && a.of === b.of && a.rel === b.rel;
+	/** What the chip says: "descendants of Ada Example". */
+	var scopeWords = (s, name) => s.rel === "anc" ? `ancestors of ${name}` : s.rel === "desc" ? `descendants of ${name}` : `${name}'s line`;
 	/**
 	* The smallest zoom. `unit` is screen pixels per drawing unit at zoom 1; `ax` and `ay` stretch
 	* width and time. Never above 1, so the page's own fit is always reachable.
@@ -4610,6 +4702,24 @@
 			k,
 			x: room.x + (room.w - k * unit * drawing.w) / 2,
 			y: room.y + (room.h - k * unit * drawing.h) / 2
+		};
+	}
+	/**
+	* The view that shows all of `box` in `room`, centred, with `pad` (a share of the room) clear on
+	* each side, keeping the stretch `ax`, `ay`. A box smaller than `least` (drawing units) is framed
+	* as if that size, so a one-year event on one person opens a readable stretch around it rather
+	* than the deepest zoom; and the zoom never goes below `floor`.
+	*/
+	function frameBox(room, box, unit, ax, ay, least, pad = .05, floor = 0) {
+		const bw = Math.max(box.x1 - box.x0, least.w);
+		const bh = Math.max(box.y1 - box.y0, least.h);
+		const k = Math.min(400, Math.max(floor, Math.min(room.w * (1 - 2 * pad) / (unit * ax * bw), room.h * (1 - 2 * pad) / (unit * ay * bh))));
+		const cx = (box.x0 + box.x1) / 2;
+		const cy = (box.y0 + box.y1) / 2;
+		return {
+			k,
+			x: room.x + room.w / 2 - k * unit * ax * cx,
+			y: room.y + room.h / 2 - k * unit * ay * cy
 		};
 	}
 	// src/scripts/lifelines.ts
@@ -4901,7 +5011,7 @@
 				if (ax !== 1 || ay !== 1) parts.push(`sx=${ax.toFixed(2)}`, `sy=${ay.toFixed(2)}`);
 				if (focus !== null) parts.push(`p=${encodeURIComponent(focus)}`);
 				if (highlighted !== null) parts.push(`e=${highlighted}`);
-				parts.push(...filterToHash(filter));
+				parts.push(...filterToHash(filter), ...scopeToHash(scope));
 				const hash = `#${parts.join("&")}`;
 				if (location.hash !== hash) history.replaceState(null, "", hash);
 			}, 300);
@@ -4920,7 +5030,8 @@
 			ay = num("sy", .05, 20) ?? 1;
 			clampAspect();
 			const wanted = filterFromHash(params);
-			if (!sameFilter(wanted, filter)) applyFilter(wanted);
+			const wantedScope = scopeFromHash(params);
+			if (!sameFilter(wanted, filter) || !sameScope(wantedScope, scope)) applyFilter(wanted, wantedScope);
 			const e = params.get("e");
 			if (e !== null && data.eras.some((q) => q.key === e)) setHighlight(e, false);
 			const p = params.get("p");
@@ -5681,17 +5792,24 @@
 			if (highlighted === null && lineOn === null) return;
 			setHighlight(null, false);
 		};
-		/** Glides to an era or event: its years framed top to bottom, centred on the ancestors it
-		* reached, close enough to read their names; then marks it. */
+		/** Glides to an era or event: all of it in view, its years top to bottom and everyone it
+		* reached side to side, with a little room round it; then marks it. A one-year event on one
+		* person opens a readable stretch around them, not the deepest zoom. */
 		const flyToEra = (e) => {
-			const r = inset();
-			const xs = e.people.map((q) => byId.get(q.id)).filter((q) => q !== void 0).map((q) => q.x).sort((a, b) => a - b);
-			const midX = xs.length === 0 ? dx(r.x + r.w / 2) : xs[Math.floor(xs.length / 2)] ?? 0;
-			const years = Math.max(e.to - e.from + 1, 12);
-			const kYears = r.h * .6 / (base() * data.yearUnit * years * ay);
-			const kRead = 14 / (data.column * base() * ax);
-			const k = Math.min(400, Math.max(lowestZoom(), Math.min(kYears, Math.max(kRead, kYears * .25))));
-			glide(centred(midX, yOfYear((e.from + e.to + 1) / 2), Math.max(k, kRead)), ax, ay, () => setHighlight(e.key, true));
+			const xs = e.people.map((q) => byId.get(q.id)?.x).filter((x) => x !== void 0);
+			const half = data.column / 2;
+			const [x0, x1] = xs.length > 0 ? [Math.min(...xs) - half, Math.max(...xs) + half] : e.x1 > e.x0 ? [e.x0, e.x1] : [dx(inset().x), dx(inset().x + inset().w)];
+			const box = {
+				x0,
+				x1,
+				y0: yOfYear(e.to + 1),
+				y1: yOfYear(e.from)
+			};
+			const v = frameBox(inset(), box, base(), ax, ay, {
+				w: data.column * 6,
+				h: data.yearUnit * 12
+			}, phone() ? .04 : .06, lowestZoom());
+			glide(identity$2.translate(v.x, v.y).scale(v.k), ax, ay, () => setHighlight(e.key, true));
 		};
 		const flyToLine = (l) => {
 			const r = inset();
@@ -5783,7 +5901,26 @@
 				a.href = p.page;
 				parts.push(a);
 			}
-			parts.push(copyLink());
+			const only = el("div", "ll-only");
+			for (const [rel, words] of [
+				["anc", "Their ancestors"],
+				["desc", "Their descendants"],
+				["line", "Both"]
+			]) {
+				const on = scope !== null && scope.of === p.id && scope.rel === rel;
+				const b = el("button", "", words);
+				b.type = "button";
+				b.setAttribute("aria-pressed", String(on));
+				b.addEventListener("click", () => {
+					hideCard();
+					applyFilter(filter, on ? null : {
+						of: p.id,
+						rel
+					});
+				});
+				only.append(b);
+			}
+			parts.push(el("p", "ll-only-label", "Show only"), only, copyLink());
 			showCard(parts, x, y);
 		};
 		const LINK_WORDS = {
@@ -5853,6 +5990,10 @@
 		};
 		let filter = DEFAULT_FILTER;
 		let drawnFilter = DEFAULT_FILTER;
+		let scope = null;
+		let drawnScope = null;
+		/** Who the chart shows for a filter: the filter's people, narrowed to the chosen family. */
+		const showing = (all, f, s) => narrow(all.people, all.root, shownBy(all.root, all.people, f), s);
 		let cutList = [];
 		let whole = null;
 		const loadWhole = () => whole ??= fetch("lifelines-data.json").then((r) => r.ok ? r.json() : null).catch(() => null);
@@ -5861,18 +6002,25 @@
 		const filterName = (f) => {
 			return `${PRESETS.find((q) => q.kept.length === f.kept.length && q.kept.every((l) => f.kept.includes(l)))?.name ?? "Custom"}${f.allow === null ? " + all" : f.allow > 0 ? ` + ${f.allow}` : ""}${f.links.length > 0 ? " ✎" : ""}`;
 		};
-		const applyFilter = async (next) => {
+		const applyFilter = async (next, nextScope = scope) => {
 			const got = await loadWhole();
 			if (got === null) return;
 			const all = got.lifelines;
 			if (names.size === 0) names = new Map(all.people.map((q) => [q.id, q.name]));
-			const shown = shownBy(all.root, all.people, next);
+			const byFilter = shownBy(all.root, all.people, next);
+			const shown = narrow(all.people, all.root, byFilter, nextScope);
+			const active = nextScope !== null && byFilter.has(nextScope.of) ? nextScope : null;
+			const newScope = !sameScope(nextScope, scope);
 			filter = next;
-			cutList = cuts(all.people, shown);
+			scope = nextScope;
+			const family = active === null ? null : narrow(all.people, all.root, new Set(all.people.map((q) => q.id)), active);
+			cutList = cuts(all.people, shown).filter((c) => family === null || family.has(c.parent));
 			const btn = document.querySelector("[data-filter]");
 			if (btn) btn.textContent = `${filterName(next)} ▾`;
-			if (!sameFilter(next, drawnFilter)) {
+			showChip(all, nextScope, active !== null);
+			if (!sameFilter(next, drawnFilter) || !sameScope(active, drawnScope)) {
 				drawnFilter = next;
+				drawnScope = active;
 				const W = frame.clientWidth;
 				const H = frame.clientHeight;
 				const before = new Map(data.people.map((q) => [q.id, sx(q.x)]));
@@ -5880,7 +6028,20 @@
 				const keepX = rootX === void 0 ? W / 2 : sx(rootX.x);
 				const midYear = yearAt(H / 2);
 				const pxScale = t.k * base();
-				const d = draw(filtered(all, shown), got.style, svg.getAttributeNames().map((a) => `${a}="${svg.getAttribute(a) ?? ""}"`).join(" "));
+				const drawRoot = scopeRoot(all.root, active);
+				let tree = filtered(all, shown);
+				if (drawRoot !== all.root) {
+					const gens = generationsFrom(tree.people, drawRoot);
+					tree = {
+						...tree,
+						root: drawRoot,
+						people: tree.people.map((q) => ({
+							...q,
+							generation: gens.get(q.id) ?? q.generation
+						}))
+					};
+				}
+				const d = draw(tree, got.style, svg.getAttributeNames().map((a) => `${a}="${svg.getAttribute(a) ?? ""}"`).join(" "));
 				const box = document.createElement("div");
 				box.innerHTML = d.svg;
 				const fresh = box.querySelector("svg");
@@ -5928,8 +6089,9 @@
 					}, 500);
 				}));
 				const count = document.querySelector("#ll-title span");
-				if (count) count.textContent = `${data.people.length} lives`;
+				if (count) count.textContent = `${data.people.length} ${data.people.length === 1 ? "life" : "lives"}`;
 				buildMini();
+				if (newScope) moved = false;
 				if (!moved) fit();
 			}
 			if (filterBox?.open) fillFilterBox();
@@ -5937,12 +6099,96 @@
 			saveHashSoon();
 		};
 		const filterBox = document.querySelector(".ll-filter");
+		const chip = document.querySelector(".ll-scope");
+		const showChip = (all, s, active) => {
+			if (!chip) return;
+			chip.hidden = s === null;
+			const text = chip.querySelector("span");
+			if (s === null || !text) return;
+			const name = names.get(s.of) ?? "someone";
+			text.textContent = active ? `Showing ${scopeWords(s, name)}` : `${name} is hidden by this filter; showing everyone it shows`;
+			chip.title = active ? `${showing(all, filter, s).size} lives` : "";
+		};
+		chip?.querySelector("[data-scope-clear]")?.addEventListener("click", () => void applyFilter(filter, null));
+		const REL_HINT = {
+			anc: "The person and everyone above them.",
+			desc: "The person and the lines from them down to the start of the chart.",
+			line: "Both: everyone above them and the lines down from them."
+		};
+		let pickRel = "desc";
+		const family = filterBox?.querySelector(".ll-family");
+		const who = family?.querySelector(".ll-who");
+		const whoList = family?.querySelector(".ll-who-list");
+		const relButtons = [...family?.querySelectorAll("[data-rel]") ?? []];
+		const yearsOf = (q) => {
+			const y = (e) => e === null ? "" : e.low === e.high ? String(e.low) : `c. ${Math.round((e.low + e.high) / 2)}`;
+			const b = y(q.born);
+			const d = y(q.died);
+			return b === "" && d === "" ? "" : `${b}–${d}`;
+		};
+		const fillFamily = (all) => {
+			if (!family || !who || !whoList) return;
+			if (scope !== null) pickRel = scope.rel;
+			for (const b of relButtons) b.setAttribute("aria-pressed", String(b.dataset["rel"] === pickRel));
+			const hint = family.querySelector(".ll-rel-hint");
+			if (hint) hint.textContent = REL_HINT[pickRel];
+			const clear = family.querySelector("[data-scope-clear]");
+			if (clear) clear.hidden = scope === null;
+			if (scope !== null && document.activeElement !== who) who.value = names.get(scope.of) ?? "";
+			whoList.replaceChildren();
+			const q = who.value.trim().toLowerCase();
+			if (q === "" || scope !== null && who.value === names.get(scope.of)) return;
+			const words = q.split(/\s+/);
+			const shown = shownBy(all.root, all.people, filter);
+			const hits = all.people.filter((p) => shown.has(p.id) && !p.living).map((p) => ({
+				p,
+				name: p.name.toLowerCase()
+			})).filter(({ name }) => words.every((w) => name.includes(w))).sort((a, b) => Number(!b.name.startsWith(words[0] ?? "")) - Number(!a.name.startsWith(words[0] ?? "")) || a.p.generation - b.p.generation).slice(0, 8);
+			if (hits.length === 0) whoList.append(el("li", "muted", "No one by that name among the people shown."));
+			for (const { p } of hits) {
+				const li = el("li", "");
+				const b = el("button", "", p.name);
+				b.type = "button";
+				const yrs = yearsOf(p);
+				if (yrs !== "") b.append(el("span", "count", yrs));
+				b.addEventListener("click", () => {
+					who.value = p.name;
+					applyFilter(filter, {
+						of: p.id,
+						rel: pickRel
+					});
+				});
+				li.append(b);
+				whoList.append(li);
+			}
+		};
+		who?.addEventListener("input", () => void loadWhole().then((got) => got !== null && fillFamily(got.lifelines)));
+		who?.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter") return;
+			event.preventDefault();
+			whoList?.querySelector("button")?.click();
+		});
+		for (const b of relButtons) b.addEventListener("click", () => {
+			const rel = b.dataset["rel"];
+			if (rel !== "anc" && rel !== "desc" && rel !== "line") return;
+			pickRel = rel;
+			if (scope !== null) applyFilter(filter, {
+				...scope,
+				rel
+			});
+			else loadWhole().then((got) => got !== null && fillFamily(got.lifelines));
+		});
+		family?.querySelector("[data-scope-clear]")?.addEventListener("click", () => {
+			if (who) who.value = "";
+			applyFilter(filter, null);
+		});
 		const fillFilterBox = () => {
 			if (!filterBox) return;
 			loadWhole().then((got) => {
 				if (got === null) return;
 				const all = got.lifelines;
-				const count = (f) => shownBy(all.root, all.people, f).size;
+				fillFamily(all);
+				const count = (f) => showing(all, f, scope).size;
 				const used = labelsUsed(all.people);
 				const now = count(filter);
 				const change = (f) => {

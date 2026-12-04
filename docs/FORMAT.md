@@ -120,6 +120,14 @@ refused.
   checks its own against it when built. Where the filter cuts a link the chart shows "+N" for the
   ancestors beyond it, and the reader can allow that one link. The address keeps the filter
   (`ev`, `n`, `allow`). Posters are drawn at the default, and the first again with every link.
+- One person's family narrows the chart further, within what the evidence filter shows: their
+  ancestors (the chart is then drawn from them), their descendants (on an ancestor chart, the
+  lines from them down to the root) or both. The reader picks the person by name in the filter
+  box or from their card; a bar under the title names the choice and clears it. The filter's
+  counts are of the people both choices show. The address keeps it (`of` the person's id, `rel`
+  `anc`, `desc` or `line`). It needs no more data: the parent links already in the tree suffice.
+- Going to an era or event frames all of it: its years top to bottom and everyone it reached
+  side to side, with a little room round it, at no less than about twelve years by six columns.
 - `family` adds a place or thing tied to one ancestor by the research: the farm, the church named
   in their record, their store, their unit. `source` says where the tie comes from. It is drawn
   beside the ancestor's bar in its `year` with its `image`; one with `"image": null` is a choice
