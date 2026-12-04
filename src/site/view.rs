@@ -16,6 +16,7 @@ pub use places::*;
 mod home;
 pub use home::*;
 use story::{Block, Descendant, HouseholdLink, HouseholdPage, OpenEntry, StoryEntry};
+pub mod lifelines;
 pub mod search;
 
 /// The superscript reference marks after a fact, or the flag for a fact no record proves.
@@ -487,4 +488,6 @@ pub struct SiteData {
     pub people_data: Vec<search::Entry>,
     /// `people/searches.html`, when the family keeps `research/searches.md`.
     pub searches: Option<search::SearchesPage>,
+    /// `lifelines.html` and the posters: the root's ancestors on a time axis.
+    pub lifelines: lifelines::Lifelines,
 }

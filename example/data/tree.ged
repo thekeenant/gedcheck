@@ -199,6 +199,7 @@
 0 @SR2@ SOUR
 1 TITL Passenger list index, Example Line, 1890
 1 PUBL Example Line passenger lists, Bergen to New York, 1890, lines 8 and 9 (an invented index)
+1 OBJE @M5@
 1 _KIND index
 1 _ANAL Johan Example, 19, and Anders Example, 42, both of Examplevik, sailed on the same ship. The list does not say whether they were related.
 0 @SR3@ SOUR
@@ -236,4 +237,9 @@
 2 FORM image/png
 3 MEDI PHOTO
 2 TITL Johan Example, about 1900
+0 @M5@ OBJE
+1 FILE ../records/ships/example-star.png
+2 FORM image/png
+3 MEDI PHOTO
+2 TITL The SS Example Star, the ship of the 1890 voyage (an invented drawing)
 0 TRLR

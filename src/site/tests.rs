@@ -106,6 +106,7 @@ fn export_with(
         searches,
         geo: &[],
         land: None,
+        history: None,
     };
     export(&records, &tree, &opts, info())
 }
@@ -393,6 +394,7 @@ fn checks_a_built_site_for_links_nav_and_compiled_trees() {
         "index.html",
         "about.html",
         "tree.html",
+        "lifelines.html",
         "people/index.html",
         "people/places.html",
         "people/finds.html",
@@ -660,4 +662,50 @@ fn one_confidence_naming_both_parents_labels_each() {
     let famc = records[0].first("FAMC").unwrap();
     expect_that!(super::person::label(famc, "FATH"), eq("proven"));
     expect_that!(super::person::label(famc, "MOTH"), eq("proven"));
+}
+
+#[gtest]
+fn lifelines_hold_the_root_and_ancestors_with_years_links_and_voyages() {
+    let data = export_of(TREE, &BTreeMap::new()).unwrap();
+    let l = &data.lifelines;
+    expect_that!(l.root, eq("I1"));
+    let ids: Vec<&str> = l.people.iter().map(|p| p.id.as_str()).collect();
+    // Anna is the root's sister, not an ancestor.
+    expect_that!(
+        ids,
+        unordered_elements_are![eq(&"I1"), eq(&"I2"), eq(&"I3")]
+    );
+    let root = l.people.iter().find(|p| p.id == "I1").unwrap();
+    // The root shows the birth year the site already gives, and nothing more.
+    expect_that!(root.living, eq(true));
+    expect_that!(root.born.as_ref().map(|b| b.low), some(eq(1990)));
+    expect_that!(root.born.as_ref().and_then(|b| b.place.clone()), none());
+    expect_that!(root.moments.len(), eq(0));
+    let hans = l.people.iter().find(|p| p.id == "I2").unwrap();
+    expect_that!(hans.generation, eq(1));
+    expect_that!(hans.number, eq("2"));
+    expect_that!(
+        hans.father.as_ref().map(|f| (f.id.as_str(), f.label)),
+        some(eq(("I3", view::Label::Supported)))
+    );
+    expect_that!(hans.died.as_ref().map(|d| d.low), some(eq(1898)));
+    expect_that!(hans.moments.len(), eq(1));
+    expect_that!(hans.moments[0].year, eq(1855));
+    expect_that!(hans.moments[0].title, eq("Emigrated"));
+    let lars = l.people.iter().find(|p| p.id == "I3").unwrap();
+    expect_that!(lars.generation, eq(2));
+}
+
+#[gtest]
+fn a_history_file_is_read_with_its_defaults_and_refuses_unknown_keys() {
+    let h: view::lifelines::History = serde_json::from_str(
+        r#"{"eras":[{"from":1861,"to":1865,"title":"Civil War","places":["United States"]}],
+            "posters":[{"level":"people","widthCm":60}]}"#,
+    )
+    .unwrap();
+    expect_that!(h.eras[0].image, none());
+    expect_that!(h.eras[0].note, eq(""));
+    expect_that!(h.posters[0].level, eq(view::lifelines::Detail::People));
+    let bad = serde_json::from_str::<view::lifelines::History>(r#"{"era":[]}"#);
+    expect_that!(bad.is_err(), eq(true));
 }

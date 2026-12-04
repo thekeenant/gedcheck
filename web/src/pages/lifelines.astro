@@ -1,0 +1,73 @@
+---
+// The ancestor lifelines chart: every ancestor as a bar on one time axis, the newest generation
+// at the top, with the eras and voyages around them. Drawn here at build time; the posters are
+// the same drawing at print sizes (lifelines-poster-*.svg).
+import Layout from "../layouts/Layout.astro";
+import { data } from "../lib/data.ts";
+import { posterFile, posterStyle, posters } from "../lib/lifelines/poster.ts";
+import { layout } from "../lib/lifelines/layout.ts";
+import { draw, legendOf, WEB_STYLE } from "../lib/lifelines/svg.ts";
+import { CHART_CSS } from "../lib/lifelines/theme.ts";
+
+const lifelines = data.lifelines;
+// A small tree gets wider columns and fewer units a year, so it fills the frame.
+const shape = layout(lifelines);
+const column = Math.min(48, Math.max(WEB_STYLE.column, 1100 / Math.max(1, shape.columns)));
+const span = Math.max(1, shape.top - shape.bottom);
+const year = Math.min(WEB_STYLE.year, Math.max(2.5, ((shape.columns * column + WEB_STYLE.gutter * 2) * 0.75) / span));
+const style = { ...WEB_STYLE, column, year };
+const drawn = draw(
+  lifelines,
+  style,
+  `class="ll" data-lod="1" data-name="${WEB_STYLE.name}" data-detail="${WEB_STYLE.detail}" data-label="${WEB_STYLE.label}" role="img" aria-labelledby="ll-title" preserveAspectRatio="xMidYMin meet"`,
+);
+const files = posters(lifelines).map((p) => {
+  const style = posterStyle(lifelines, p, "");
+  const level = { overview: "Overview", people: "People", full: "Full" }[p.level];
+  return { file: posterFile(p), label: `${level}, ${p.widthCm} cm wide, ${style.generations ?? ""} generations` };
+});
+const count = drawn.layout.people.length;
+const legend = legendOf(lifelines, drawn.layout);
+---
+<Layout path="lifelines.html" title="Lifelines" description="Every ancestor as a line through time, from the newest generation at the top to the oldest, with the eras they lived through.">
+<h1 id="ll-title">Lifelines</h1>
+<p class="hatnote">{count} lives on one time line. Each bar runs from a birth to a death; the newest generation is at the top and each parent joins a child's bar in the year the child was born. Colours show the country, and a dotted loop marks a voyage to a new one.</p>
+<div class="ll-controls" role="group" aria-label="Detail">
+  <span>Detail:</span>
+  <button type="button" data-level="1">Overview</button>
+  <button type="button" data-level="2">People</button>
+  <button type="button" data-level="3">Full</button>
+  <button type="button" data-fit>Fit</button>
+  <span class="ll-hint">Scroll or pinch to zoom; more detail appears as you zoom in.</span>
+</div>
+<ul class="ll-legend ll" aria-label="Key">
+{legend.map((l) => <li><svg width="22" height="8" aria-hidden="true"><rect class={`bar c${l.slot}`} width="22" height="8" rx="3" /></svg>{l.label}</li>)}
+<li><svg width="22" height="8" aria-hidden="true"><path class="link proven" d="M0 4h22" /></svg>Proven link</li>
+<li><svg width="22" height="8" aria-hidden="true"><path class="link traditional" d="M0 4h22" /></svg>Traditional</li>
+<li><svg width="22" height="8" aria-hidden="true"><path class="link open" d="M0 4h22" /></svg>Open</li>
+<li><svg width="22" height="8" aria-hidden="true"><path class="link again" d="M0 4h22" /></svg>Same ancestor again</li>
+<li><svg width="22" height="10" aria-hidden="true"><path class="voyage" d="M2 9 C-6 9 -6 1 2 1" transform="translate(10 0)" /></svg>Voyage</li>
+<li>Faded ends: year estimated</li>
+</ul>
+<div class="ll-frame">
+<Fragment set:html={drawn.svg} />
+</div>
+<h2>Posters</h2>
+<p>The chart at print sizes, as SVG. Open one in a browser and print to PDF at its own size, or send it to a print shop as it is.</p>
+<ul>
+{files.map((f) => <li><a href={f.file}>{f.label}</a></li>)}
+</ul>
+<style is:inline set:html={CHART_CSS + `
+.ll-frame{border:1px solid var(--rule,#a2a9b1);height:82vh;overflow:hidden;background:var(--bg,#fff);touch-action:none}
+.ll-frame svg{width:100%;height:100%;cursor:grab;display:block}
+.ll-frame svg:active{cursor:grabbing}
+.ll[data-lod="1"] .lod-2,.ll[data-lod="1"] .lod-3,.ll[data-lod="2"] .lod-3{display:none}
+.ll-controls{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;margin:.6em 0}
+.ll-controls button{font:inherit;padding:.15em .7em;border:1px solid var(--rule,#a2a9b1);background:var(--panel,#f8f9fa);color:inherit;border-radius:3px;cursor:pointer}
+.ll-controls button[aria-pressed="true"]{background:var(--header,#eaecf0);font-weight:600}
+.ll-legend{list-style:none;display:flex;flex-wrap:wrap;gap:.3em 1.1em;padding:0;margin:.4em 0;font-size:.85em}
+.ll-legend li{display:flex;align-items:center;gap:.35em}
+.ll-hint{color:var(--muted,#54595d);font-size:.85em}
+`} />
+<script is:inline src="assets/lifelines.js"></script>
+</Layout>

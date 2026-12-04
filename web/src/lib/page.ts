@@ -13,6 +13,7 @@ const NAV_PAGES: readonly string[] = [
   "people/index.html",
   "people/places.html",
   "tree.html",
+  "lifelines.html",
   "people/finds.html",
   "people/stories.html",
   "people/open.html",

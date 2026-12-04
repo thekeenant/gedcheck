@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { build } from "vite";
 
 /** The scripts a page loads, by their file name in template/assets. */
-const SCRIPTS = ["family", "fan", "map", "names", "people-filter", "places", "relate", "suggest", "theme", "tree"] as const;
+const SCRIPTS = ["family", "fan", "lifelines", "map", "names", "people-filter", "places", "relate", "suggest", "theme", "tree"] as const;
 
 const web = resolve(import.meta.dirname, "..");
 const assets = resolve(web, "../template/assets");

@@ -13,6 +13,7 @@ mod household;
 pub mod html;
 mod indexes;
 pub mod land;
+mod lifelines;
 mod lines;
 mod map;
 mod person;
@@ -64,6 +65,8 @@ pub struct Options<'a> {
     pub searches: Option<&'a str>,
     /// Family parcels and plat overlays for the map (`data/land.json`).
     pub land: Option<&'a crate::land::Land>,
+    /// `data/eras.json`, the eras and events behind the lifelines chart.
+    pub history: Option<&'a view::lifelines::History>,
 }
 
 /// What every page builder needs to look up.
@@ -341,6 +344,7 @@ const NAV_PAGES: &[&str] = &[
     "people/index.html",
     "people/places.html",
     "tree.html",
+    "lifelines.html",
     "people/finds.html",
     "people/stories.html",
     "people/open.html",
@@ -743,6 +747,7 @@ pub fn export(
         ),
         people_data: browse::people(&site),
         searches,
+        lifelines: lifelines::data(&site, opts.year, opts.history, &source_pages),
     })
 }
 

@@ -278,6 +278,7 @@ struct Inputs {
     scans: site::scans::Scans,
     geo: Vec<geocode::Geo>,
     land: Option<land::Land>,
+    history: Option<site::view::lifelines::History>,
     finds: Option<String>,
     searches: Option<String>,
     pages: Vec<(String, String, String)>,
@@ -325,7 +326,13 @@ fn read_inputs(
     let land: Option<land::Land> = read_optional(&repo.join("data/land.json"))?
         .map(|t| serde_json::from_str(&t))
         .transpose()?;
+    let history_path = repo.join("data/eras.json");
+    let history = read_optional(&history_path)?
+        .map(|t| serde_json::from_str(&t))
+        .transpose()
+        .with_context(|| format!("reading {}", history_path.display()))?;
     Ok(Inputs {
+        history,
         finds: read_optional(&repo.join("research/finds.md"))?,
         searches: read_optional(&repo.join("research/searches.md"))?,
         open: read_open(research)?,
@@ -364,6 +371,7 @@ impl Inputs {
             searches: self.searches.as_deref(),
             geo: &self.geo,
             land: self.land.as_ref(),
+            history: self.history.as_ref(),
         }
     }
 

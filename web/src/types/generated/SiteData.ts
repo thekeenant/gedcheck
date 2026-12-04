@@ -2,6 +2,7 @@
 import type { HomeData } from "./HomeData";
 import type { HouseholdPage } from "./HouseholdPage";
 import type { LandData } from "./LandData";
+import type { Lifelines } from "./Lifelines";
 import type { LivingPage } from "./LivingPage";
 import type { MapData } from "./MapData";
 import type { OpenEntry } from "./OpenEntry";
@@ -47,4 +48,8 @@ peopleData: Array<PeopleEntry>,
 /**
  * `people/searches.html`, when the family keeps `research/searches.md`.
  */
-searches: SearchesPage | null, };
+searches: SearchesPage | null, 
+/**
+ * `lifelines.html` and the posters: the root's ancestors on a time axis.
+ */
+lifelines: Lifelines, };
