@@ -193,7 +193,8 @@ fn moments(
                 }
             }
         }
-        let note = e.text("NOTE").trim();
+        let note = without_refs(e.text("NOTE"));
+        let note = note.trim();
         out.push(Moment {
             kind,
             year: years.low,
@@ -207,4 +208,44 @@ fn moments(
     }
     out.sort_by_key(|m| m.year);
     out
+}
+
+/// A note without the source marks the research writes in it ("[SR306]", "[@SR306@]"); the chart
+/// names no source ids.
+fn without_refs(note: &str) -> String {
+    let mut out = String::with_capacity(note.len());
+    let mut rest = note;
+    while let Some(at) = rest.find('[') {
+        let after = &rest[at + 1..];
+        let inner_end = after.find(']');
+        let is_ref = inner_end.is_some_and(|end| {
+            let inner = after[..end].trim_matches('@');
+            inner.len() > 2
+                && inner.starts_with("SR")
+                && inner[2..].chars().all(|c| c.is_ascii_digit())
+        });
+        if let (true, Some(end)) = (is_ref, inner_end) {
+            out.push_str(rest[..at].trim_end());
+            rest = &after[end + 1..];
+        } else {
+            out.push_str(&rest[..=at]);
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::without_refs;
+    use googletest::prelude::*;
+
+    #[gtest]
+    fn drops_source_marks_from_notes() {
+        expect_that!(
+            without_refs("dated 22 February 1699 [SR306]. Also [@SR2@] here [a note]."),
+            eq("dated 22 February 1699. Also here [a note].")
+        );
+    }
 }
