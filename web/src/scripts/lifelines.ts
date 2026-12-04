@@ -107,12 +107,16 @@ function start(): void {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /** Screen pixels per drawing unit at zoom 1: the drawing's width fitted to the frame's. */
-  const base = (): number => frame.clientWidth / data.width;
-  const phone = (): boolean => frame.clientWidth < 700;
+  // The frame's size, read once and again on resize: reading it in every coordinate made the
+  // browser check its layout thousands of times a frame.
+  let frameW = frame.clientWidth;
+  let frameH = frame.clientHeight;
+  const base = (): number => frameW / data.width;
+  const phone = (): boolean => frameW < 700;
   /** The part of the frame not under the pinned axis, timeline and rail. */
   const inset = (): Rect => {
-    const w = frame.clientWidth;
-    const h = frame.clientHeight;
+    const w = frameW;
+    const h = frameH;
     const open = rail?.classList.contains("closed") === false;
     if (phone()) return { x: 40, y: 84, w: w - 40, h: h - 84 - (open ? 132 : 40) };
     const left = 92 + 44 + (open ? 250 : 0);
@@ -129,10 +133,38 @@ function start(): void {
     const r = inset();
     return minZoom({ w: r.w, h: r.h }, { w: data.width, h: data.height }, base(), ax, ay);
   };
-  const paint = (): void => {
-    behaviour.scaleExtent([lowestZoom(), MAX_ZOOM]);
+  // While the chart moves, the drawing and its labels are moved as pictures (one transform each,
+  // which the browser composites) and only the axis and timeline are redrawn; once it has been
+  // still for 120 ms everything is drawn afresh at the new view. Drawing it all on every frame
+  // took up to seconds a frame on a large tree.
+  let settled = { k: t.k, x: t.x, y: t.y, ax, ay };
+  let settleTimer = 0;
+  let previewFrame = 0;
+  const layers = (): (HTMLElement | SVGElement)[] => [svg, over, ...(under ? [under] : [])];
+  const preview = (): void => {
+    previewFrame = 0;
+    const fx = (t.k * ax) / (settled.k * settled.ax);
+    const fy = (t.k * ay) / (settled.k * settled.ay);
+    const move = `translate(${t.x - fx * settled.x}px, ${t.y - fy * settled.y}px) scale(${fx}, ${fy})`;
+    for (const l of layers()) l.style.transform = move;
+    const r = inset();
+    drawAxis(r);
+    drawMini(r);
+  };
+  /** Draws the chart itself at the current view and drops the moving pictures. */
+  const settle = (): void => {
+    window.clearTimeout(settleTimer);
+    if (previewFrame !== 0) cancelAnimationFrame(previewFrame);
+    previewFrame = 0;
     view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
-    schedule();
+    for (const l of layers()) l.style.transform = "";
+    settled = { k: t.k, x: t.x, y: t.y, ax, ay };
+    behaviour.scaleExtent([lowestZoom(), MAX_ZOOM]);
+  };
+  const paint = (): void => {
+    if (previewFrame === 0) previewFrame = requestAnimationFrame(preview);
+    window.clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(schedule, 120);
     saveHashSoon();
   };
   const clampAspect = (): void => {
@@ -336,17 +368,18 @@ function start(): void {
 
   const render = (): void => {
     pending = 0;
+    settle();
     const lv = level();
     svg.dataset["lod"] = String(lv);
     // One drawing unit is base() pixels across the frame's width, whatever its height.
-    svg.setAttribute("viewBox", `0 0 ${data.width} ${frame.clientHeight / base()}`);
+    svg.setAttribute("viewBox", `0 0 ${data.width} ${frameH / base()}`);
     svg.style.setProperty("--ll-px", String(base() * t.k));
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-level]")) {
       b.setAttribute("aria-pressed", String(Number(b.dataset["level"]) === chosen));
     }
     const r = inset();
-    const W = frame.clientWidth;
-    const H = frame.clientHeight;
+    const W = frameW;
+    const H = frameH;
     const parts: HTMLElement[] = [];
     const lines: string[] = [];
     const taken: Rect[] = [];
@@ -705,15 +738,21 @@ function start(): void {
 
     drawAxis(r);
     drawMini(r);
-    drawRail(r, visible);
-    drawUnder(r, lv);
+    // The list and the faint labels behind the chart follow a frame later, so no one frame
+    // carries all the drawing.
+    cancelAnimationFrame(laterFrame);
+    laterFrame = requestAnimationFrame(() => {
+      drawRail(r, visible);
+      drawUnder(r, lv);
+    });
   };
+  let laterFrame = 0;
 
   // Behind the chart: each era band in view titled in faint letter-spaced capitals, pinned to
   // the visible part of the band and repeated across it; each family line's surname, faint and
   // large, down its columns. Neither ever covers a name: they sit under the drawing.
   const drawUnder = (r: Rect, lv: Level): void => {
-    const W = frame.clientWidth;
+    const W = frameW;
     const out: HTMLElement[] = [];
     const rows: [number, number][] = [];
     for (const e of data.eras) {
@@ -989,7 +1028,7 @@ function start(): void {
       railList.append(chip);
     }
     if (items.length === 0) railList.append(el("li", "none", "Nothing from the history list in these years."));
-    railLines.setAttribute("viewBox", `0 0 16 ${frame.clientHeight}`);
+    railLines.setAttribute("viewBox", `0 0 16 ${frameH}`);
     railLines.innerHTML = lines.join("");
     if (railLines.parentElement !== rail) rail.append(railLines);
   };
@@ -1244,7 +1283,9 @@ function start(): void {
       const root = byId.get(data.root);
       t = zoomIdentity.translate(keepX - k * ax * base() * (root?.x ?? data.width / 2), H / 2 - k * ay * base() * yOfYear(midYear)).scale(k);
       select(frame).property("__zoom", t);
+      for (const l of layers()) l.style.transform = "";
       view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
+      settled = { k: t.k, x: t.x, y: t.y, ax, ay };
       // Each person who stays slides from where they were; newcomers fade in.
       const unit = t.k * ax * base();
       for (const a of svg.querySelectorAll<SVGElement>(".person[data-id]")) {
@@ -1267,6 +1308,11 @@ function start(): void {
             a.style.transform = "";
             a.style.opacity = "";
           }
+          // Once they have arrived, drop the styles: a bar left with a transition keeps its own
+          // compositing node, and hundreds of them made every later frame take seconds.
+          window.setTimeout(() => {
+            for (const a of svg.querySelectorAll<SVGElement>(".person[style]")) a.removeAttribute("style");
+          }, 500);
         }),
       );
       const count = document.querySelector("#ll-title span");
@@ -1573,7 +1619,11 @@ function start(): void {
   window.addEventListener("hashchange", () => {
     applyHash();
   });
-  window.addEventListener("resize", schedule);
+  new ResizeObserver(() => {
+    frameW = frame.clientWidth;
+    frameH = frame.clientHeight;
+    schedule();
+  }).observe(frame);
 
   buildMini();
   // A saved address restores its exact view; otherwise everyone the filter shows.

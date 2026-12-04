@@ -133,8 +133,11 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-frame:active{cursor:grabbing}
 .ll[data-lod="1"] .lod-2,.ll[data-lod="1"] .lod-3,.ll[data-lod="2"] .lod-3{display:none}
 .ll-over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.ll-under{position:absolute;inset:0;pointer-events:none;overflow:hidden;transition:opacity .3s}
-.ll-frame.moving .ll-under{opacity:0}
+/* No fade: an opacity transition here made the browser test every bar above it for overlap on
+   every frame, seconds a frame on a large tree. */
+.ll-under{position:absolute;inset:0;pointer-events:none;overflow:hidden;transform-origin:0 0}
+.ll-frame>svg.ll,.ll-over{transform-origin:0 0}
+.ll-frame.moving .ll-under{visibility:hidden}
 .ll-under>*{position:absolute;left:0;top:0}
 .ll-wm{white-space:nowrap;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--ll-watermark)}
 .ll-ev{position:absolute;left:0;top:0;white-space:nowrap;font:600 11.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ll-voyage);background:var(--ll-bg);border:0;border-radius:3px;padding:2px 4px;cursor:pointer}
@@ -233,8 +236,6 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-cut-list li{margin:.3rem 0}
 .ll-cut-list button,.ll-card .ll-allow-link{font:inherit;font-size:14px;border:1px solid var(--ll-rule);border-radius:6px;background:var(--ll-bg);color:var(--ll-text);padding:.2rem .5rem;cursor:pointer}
 .ll-stub{position:absolute;left:0;top:0;font-size:12px;font-weight:600;white-space:nowrap;border:1px dashed var(--ll-muted);border-radius:10px;background:var(--ll-bg);color:var(--ll-text);padding:1px 6px;cursor:pointer}
-.ll-frame svg.ll .person{transition:transform .45s ease}
-@media (prefers-reduced-motion: reduce){.ll-frame svg.ll .person{transition:none}}
 .ll-photo{max-width:calc(100vw - 1.5rem);max-height:calc(100dvh - 1.5rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
 .ll-photo img{display:block;max-width:100%;max-height:calc(100dvh - 9rem);margin:0 auto .5rem;border-radius:6px}
 .ll-photo a{color:var(--link,#3366cc)}

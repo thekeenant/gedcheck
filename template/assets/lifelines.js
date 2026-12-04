@@ -4689,12 +4689,14 @@
 		const ASPECT = [.25, 8];
 		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		/** Screen pixels per drawing unit at zoom 1: the drawing's width fitted to the frame's. */
-		const base = () => frame.clientWidth / data.width;
-		const phone = () => frame.clientWidth < 700;
+		let frameW = frame.clientWidth;
+		let frameH = frame.clientHeight;
+		const base = () => frameW / data.width;
+		const phone = () => frameW < 700;
 		/** The part of the frame not under the pinned axis, timeline and rail. */
 		const inset = () => {
-			const w = frame.clientWidth;
-			const h = frame.clientHeight;
+			const w = frameW;
+			const h = frameH;
 			const open = rail?.classList.contains("closed") === false;
 			if (phone()) return {
 				x: 40,
@@ -4726,10 +4728,50 @@
 				h: data.height
 			}, base(), ax, ay);
 		};
-		const paint = () => {
-			behaviour.scaleExtent([lowestZoom(), 400]);
+		let settled = {
+			k: t.k,
+			x: t.x,
+			y: t.y,
+			ax,
+			ay
+		};
+		let settleTimer = 0;
+		let previewFrame = 0;
+		const layers = () => [
+			svg,
+			over,
+			...under ? [under] : []
+		];
+		const preview = () => {
+			previewFrame = 0;
+			const fx = t.k * ax / (settled.k * settled.ax);
+			const fy = t.k * ay / (settled.k * settled.ay);
+			const move = `translate(${t.x - fx * settled.x}px, ${t.y - fy * settled.y}px) scale(${fx}, ${fy})`;
+			for (const l of layers()) l.style.transform = move;
+			const r = inset();
+			drawAxis(r);
+			drawMini(r);
+		};
+		/** Draws the chart itself at the current view and drops the moving pictures. */
+		const settle = () => {
+			window.clearTimeout(settleTimer);
+			if (previewFrame !== 0) cancelAnimationFrame(previewFrame);
+			previewFrame = 0;
 			view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
-			schedule();
+			for (const l of layers()) l.style.transform = "";
+			settled = {
+				k: t.k,
+				x: t.x,
+				y: t.y,
+				ax,
+				ay
+			};
+			behaviour.scaleExtent([lowestZoom(), 400]);
+		};
+		const paint = () => {
+			if (previewFrame === 0) previewFrame = requestAnimationFrame(preview);
+			window.clearTimeout(settleTimer);
+			settleTimer = window.setTimeout(schedule, 120);
 			saveHashSoon();
 		};
 		const clampAspect = () => {
@@ -4920,14 +4962,15 @@
 		};
 		const render = () => {
 			pending = 0;
+			settle();
 			const lv = level();
 			svg.dataset["lod"] = String(lv);
-			svg.setAttribute("viewBox", `0 0 ${data.width} ${frame.clientHeight / base()}`);
+			svg.setAttribute("viewBox", `0 0 ${data.width} ${frameH / base()}`);
 			svg.style.setProperty("--ll-px", String(base() * t.k));
 			for (const b of document.querySelectorAll("[data-level]")) b.setAttribute("aria-pressed", String(Number(b.dataset["level"]) === chosen));
 			const r = inset();
-			const W = frame.clientWidth;
-			const H = frame.clientHeight;
+			const W = frameW;
+			const H = frameH;
 			const parts = [];
 			const lines = [];
 			const taken = [];
@@ -5325,11 +5368,15 @@
 			leaders.innerHTML = lines.join("");
 			drawAxis(r);
 			drawMini(r);
-			drawRail(r, visible);
-			drawUnder(r, lv);
+			cancelAnimationFrame(laterFrame);
+			laterFrame = requestAnimationFrame(() => {
+				drawRail(r, visible);
+				drawUnder(r, lv);
+			});
 		};
+		let laterFrame = 0;
 		const drawUnder = (r, lv) => {
-			const W = frame.clientWidth;
+			const W = frameW;
 			const out = [];
 			const rows = [];
 			for (const e of data.eras) {
@@ -5603,7 +5650,7 @@
 				railList.append(chip);
 			}
 			if (items.length === 0) railList.append(el("li", "none", "Nothing from the history list in these years."));
-			railLines.setAttribute("viewBox", `0 0 16 ${frame.clientHeight}`);
+			railLines.setAttribute("viewBox", `0 0 16 ${frameH}`);
 			railLines.innerHTML = lines.join("");
 			if (railLines.parentElement !== rail) rail.append(railLines);
 		};
@@ -5848,7 +5895,15 @@
 				const root = byId.get(data.root);
 				t = identity$2.translate(keepX - k * ax * base() * (root?.x ?? data.width / 2), H / 2 - k * ay * base() * yOfYear(midYear)).scale(k);
 				select_default(frame).property("__zoom", t);
+				for (const l of layers()) l.style.transform = "";
 				view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
+				settled = {
+					k: t.k,
+					x: t.x,
+					y: t.y,
+					ax,
+					ay
+				};
 				const unit = t.k * ax * base();
 				for (const a of svg.querySelectorAll(".person[data-id]")) {
 					const was = before.get(a.dataset["id"] ?? "");
@@ -5868,6 +5923,9 @@
 						a.style.transform = "";
 						a.style.opacity = "";
 					}
+					window.setTimeout(() => {
+						for (const a of svg.querySelectorAll(".person[style]")) a.removeAttribute("style");
+					}, 500);
 				}));
 				const count = document.querySelector("#ll-title span");
 				if (count) count.textContent = `${data.people.length} lives`;
@@ -6207,7 +6265,11 @@
 		window.addEventListener("hashchange", () => {
 			applyHash();
 		});
-		window.addEventListener("resize", schedule);
+		new ResizeObserver(() => {
+			frameW = frame.clientWidth;
+			frameH = frame.clientHeight;
+			schedule();
+		}).observe(frame);
 		buildMini();
 		if (applyHash()) moved = true;
 		else fit();
