@@ -1,11 +1,19 @@
-# Build and serve this family's website with Docker: `docker compose up --build`, then open
-# http://localhost:8080/. In a family repository, gedcheck is the tools/ submodule, so the
-# build context there is ./tools; here, inside gedcheck itself, it is the parent folder.
+# The example family's website with Docker. In a family repository gedcheck is the tools/
+# submodule, so the build context there is ./tools; here, inside gedcheck, it is the parent folder.
 services:
+  # `docker compose up --build`: build the site and serve it on http://localhost:8080/.
   site:
     build: ..
-    image: gedcheck
+    image: gedcheck-example
     ports:
       - "8080:8080"
     volumes:
       - .:/family:ro
+  # `docker compose run --rm build`: write the finished site to ./dist.
+  build:
+    build: ..
+    image: gedcheck-example
+    profiles: ["tools"]
+    volumes:
+      - .:/family
+    command: ["build"]

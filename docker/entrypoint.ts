@@ -12,7 +12,7 @@
 import { spawnSync } from "node:child_process";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import { dirname, extname, join, normalize, resolve } from "node:path";
 
 const family = resolve(process.env.FAMILY ?? "/family");
 const year = process.env.YEAR ?? String(new Date().getFullYear());
@@ -49,7 +49,17 @@ function build(out: string): void {
   });
   run("gedcheck finish", "gedcheck", ["finish", tree, out], family);
   run("gedcheck check-site", "gedcheck", ["check-site", tree, out, "--year", year], family);
+  giveToFamilyOwner(out);
   console.log(`\nbuilt ${out}`);
+}
+
+// The container runs as root, so files it writes into a mounted folder would belong to root on
+// the host. Hand the output to whoever owns the folder it was written into.
+function giveToFamilyOwner(out: string): void {
+  if (process.getuid?.() !== 0 || out.startsWith("/tmp/")) return;
+  const owner = statSync(existsSync(dirname(out)) ? dirname(out) : family);
+  if (owner.uid === 0) return;
+  spawnSync("chown", ["-R", `${owner.uid}:${owner.gid}`, out], { stdio: "inherit" });
 }
 
 const types: Record<string, string> = {

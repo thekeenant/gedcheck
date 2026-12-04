@@ -19,6 +19,7 @@ RUN cargo build --release --locked -p gedcheck
 # Stage 2: Node for the Astro build and the small web server.
 FROM node:22-bookworm-slim
 ENV NODE_ENV=production \
+    ASTRO_TELEMETRY_DISABLED=1 \
     FAMILY=/family \
     PORT=8080
 WORKDIR /opt/gedcheck/web

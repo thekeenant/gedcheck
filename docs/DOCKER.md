@@ -25,8 +25,13 @@ docker run --rm -p 8080:8080 -v /path/to/family:/family:ro gedcheck
 ```
 
 A family repository that has gedcheck as its `tools/` submodule can carry a
-`docker-compose.yml`, so that `docker compose up --build` is the only command; see
-`example/docker-compose.yml`.
+`docker-compose.yml`, so that `docker compose up --build` is the only command, and
+`docker compose run --rm build` writes the finished site to `./dist`; see
+`example/docker-compose.yml`. Give each family's image its own name there, so one family's
+build does not replace another's.
+
+Files the container writes into a mounted folder are handed to that folder's owner, so `./dist`
+does not end up owned by root.
 
 ## Commands
 
