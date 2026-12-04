@@ -75,7 +75,7 @@ const countries = drawn.web?.countries ?? [];
   <h2 id="ll-filter-title">Which ancestors to show</h2>
   <p class="ll-filter-lead">Supported only shows ancestors linked to you entirely by records. Each step up allows one more link that rests on compiled trees or tradition.</p>
   <div class="ll-presets" role="group" aria-label="Presets"></div>
-  <fieldset><legend>Links to show</legend><div class="ll-labels"></div></fieldset>
+  <fieldset><legend>Links to show <span class="ll-filter-hint">(the change each would make)</span></legend><div class="ll-labels"></div></fieldset>
   <fieldset><legend>Allow links outside that</legend><div class="ll-allow"></div></fieldset>
   <div class="ll-cut-list"></div>
   <p><button type="button" class="ll-btn" data-filter-close>Done</button></p>
@@ -221,6 +221,7 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-filter-btn{font-size:14px;margin-left:auto;margin-right:.4rem;white-space:nowrap}
 .ll-filter{max-width:min(30rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
 .ll-filter h2{font-size:1.1rem;margin:.2rem 0 .4rem}
+.ll-filter-hint{font-weight:400;color:var(--ll-muted);font-size:13px}
 .ll-filter-lead{color:var(--ll-muted);margin:0 0 .6rem}
 .ll-filter fieldset{border:1px solid var(--ll-rule);border-radius:8px;margin:.6rem 0;padding:.3rem .6rem .5rem}
 .ll-filter label{display:flex;gap:.5rem;align-items:center;padding:.3rem 0;min-height:32px}

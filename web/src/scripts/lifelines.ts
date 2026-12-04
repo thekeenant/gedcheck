@@ -1273,6 +1273,12 @@ function start(): void {
       const all = got.lifelines;
       const count = (f: Filter): number => shownBy(all.root, all.people, f).size;
       const used = labelsUsed(all.people);
+      const now = count(filter);
+      // What a change would do to the people shown: "+59", "−59" or "no change".
+      const change = (f: Filter): string => {
+        const d = count(f) - now;
+        return d === 0 ? "no change" : d > 0 ? `+${d}` : `−${-d}`;
+      };
       const presets = filterBox.querySelector(".ll-presets");
       const labels = filterBox.querySelector(".ll-labels");
       const allow = filterBox.querySelector(".ll-allow");
@@ -1297,7 +1303,9 @@ function start(): void {
           box.checked = on;
           box.addEventListener("change", () => void applyFilter({ ...filter, kept: next }));
           const links = all.people.filter((q) => q.father?.label === l).length + all.people.filter((q) => q.mother?.label === l).length;
-          row.append(box, el("span", "", `${LABEL_NAMES[l]} (${links} links)`), el("span", "count", `${count(on ? filter : { ...filter, kept: next })} people`));
+          const delta = el("span", "count", change({ ...filter, kept: next }));
+          delta.title = `${on ? "Unticking" : "Ticking"} it would show ${count({ ...filter, kept: next })} people (now ${now})`;
+          row.append(box, el("span", "", `${LABEL_NAMES[l]} (${links} links)`), delta);
           return row;
         }),
       );
@@ -1309,7 +1317,9 @@ function start(): void {
           radio.name = "ll-allow";
           radio.checked = filter.allow === n;
           radio.addEventListener("change", () => void applyFilter({ ...filter, allow: n }));
-          row.append(radio, el("span", "", n === null ? "All" : String(n)), el("span", "count", String(count({ ...filter, allow: n }))));
+          const delta = el("span", "count", filter.allow === n ? `${now} shown` : change({ ...filter, allow: n }));
+          delta.title = `${count({ ...filter, allow: n })} people`;
+          row.append(radio, el("span", "", n === null ? "All" : String(n)), delta);
           return row;
         }),
       );
