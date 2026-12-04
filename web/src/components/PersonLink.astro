@@ -1,0 +1,15 @@
+---
+// A person named in a list: linked to their page unless living, with their years.
+import type { PersonLink } from "../types/generated/PersonLink.ts";
+
+interface Props {
+  link: PersonLink;
+  /** The way from the page to the person pages: "" under people/, "people/" from the root. */
+  dir?: string;
+}
+
+const { link, dir = "" } = Astro.props;
+---
+{link.kind === "family" && <a href={`${dir}${link.file}`}>{link.name}</a>}
+{link.kind === "living" && link.name}
+{link.kind === "person" && <><a href={`${dir}${link.file}`}>{link.name}</a>{link.unlinked && <> <span class="unlinked-tag" title="No record links this person to the family">not linked</span></>}{link.years !== "" && <> <span class="yrs">({link.years})</span></>}</>}

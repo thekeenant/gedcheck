@@ -1,0 +1,5 @@
+file,source,sha256,retrieved,found_by,from_url,license,publishable,credit,redact
+records/examplevik-baptisms-1871/page.png,@SR1@,dae2ad8c56ab68db008ed4f2d42f65364e947bafb65ec1209770c023f682113e,2026-01-01,example,https://archive.example/examplevik/1871/14,invented example image,true,Examplevik parish (invented),
+records/exampleton-census-1900/page.png,@SR4@,6f69f864a7416d678a8f98fdb971954a81c37a617d1ebb10cd6e82eead45a3a0,2026-01-01,example,https://archive.example/census/1900/exampleton,invented example image,true,"Census of 1900 (invented); image Example Archive",
+records/exampleton-plat-1895/plat.png,@SR6@,41631620c3e9b0a2244f98dbee872f12fbf56db76b8f3bd1a3737952362a3574,2026-01-01,example,https://archive.example/plats/1895/12,invented example image,true,Example County plat book (invented),
+records/johan-example-portrait/portrait.png,,aece6ad56969a4098f69c54ba5a193ce35423950857161ec76174c0635476676,2026-01-01,example,https://photos.example/johan-example,invented example image,true,Family photograph (invented),

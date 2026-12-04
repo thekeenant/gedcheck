@@ -1,0 +1,15 @@
+---
+// The Open questions page: each person with an open question, linked to it on their page.
+import type { OpenEntry } from "../../types/generated/OpenEntry.ts";
+
+interface Props {
+  entries: OpenEntry[];
+}
+
+const { entries } = Astro.props;
+---
+<h1>Open questions</h1>
+<p class="hatnote">Questions the records found so far do not answer, with the records that may answer them. Each links to the person's page, where the question is set out with its sources.</p>
+<ul class="open-list">
+  {entries.map((e) => <li><a href={`${e.file}#open`}>{e.name}</a>{e.firstQuestion !== "" && <>: {e.firstQuestion}</>}</li>)}
+</ul>

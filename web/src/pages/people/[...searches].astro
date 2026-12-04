@@ -1,0 +1,20 @@
+---
+// people/searches.html, built only when the family keeps research/searches.md.
+import Layout from "../../layouts/Layout.astro";
+import SearchesPageView from "../../components/search/SearchesPage.astro";
+import { data } from "../../lib/data.ts";
+import type { SearchesPage } from "../../types/generated/SearchesPage.ts";
+
+export function getStaticPaths(): Array<{ params: { searches: string }; props: { page: SearchesPage } }> {
+  return data.searches === null ? [] : [{ params: { searches: "searches" }, props: { page: data.searches } }];
+}
+
+interface Props {
+  page: SearchesPage;
+}
+
+const { page } = Astro.props;
+---
+<Layout path="people/searches.html" title="Sources searched" description="Every record set searched for the family and what it showed, including searches that found nothing.">
+  <SearchesPageView page={page} />
+</Layout>

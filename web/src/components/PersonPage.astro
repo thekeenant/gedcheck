@@ -1,0 +1,49 @@
+---
+// The full page of someone who has died: infobox, story, family, facts, open questions,
+// ancestors and descendants, records and references.
+import type { PersonPage } from "../types/generated/PersonPage.ts";
+import Ancestors from "./Ancestors.astro";
+import Family from "./Family.astro";
+import FactsTable from "./FactsTable.astro";
+import Infobox from "./Infobox.astro";
+import References from "./References.astro";
+import Cites from "./Cites.astro";
+import Descendants from "./story/Descendants.astro";
+import HouseholdLinks from "./story/HouseholdLinks.astro";
+import OpenQuestions from "./story/OpenQuestions.astro";
+import Photographs from "./story/Photographs.astro";
+import StoryBlocks from "./story/StoryBlocks.astro";
+
+interface Props {
+  page: PersonPage;
+}
+
+const { page } = Astro.props;
+---
+<h1>{page.name}</h1>
+{page.unlinked && <p class="hatnote unlinked">Not linked to the family. No record joins this person to the family on this site; the page keeps what is known of them as a possible relative.</p>}
+{page.nativeNames.length > 0 && <p class="native-name">{page.nativeNames.join(" · ")}</p>}
+<p class="page-tools"><a href={`../tree.html#${page.id}`}>See {page.name} in the family chart</a></p>
+<Infobox box={page.infobox} />
+<HouseholdLinks links={page.households} />
+{page.story !== null && <StoryBlocks blocks={page.story} />}
+<Photographs photos={page.photographs} />
+<h2>Family</h2>
+<div class="family">
+<Family family={page.family} />
+</div>
+<h2>Facts</h2>
+<FactsTable facts={page.facts} />
+{page.open !== null && <OpenQuestions blocks={page.open} />}
+{page.otherRecords !== null && <p>Other records naming {page.name}: <Cites cites={{ kind: "refs", numbers: page.otherRecords }} /></p>}
+<Ancestors id={page.id} />
+<Descendants id={page.id} descendants={page.descendants} />
+<script is:inline src="../assets/family.js" data-root="../"></script>
+<h2>How are you related?</h2>
+<div id="kin" class="kin" data-person={page.id}><p class="hatnote">Needs JavaScript.</p></div>
+<script is:inline src="../assets/relate.js" data-root="../"></script>
+<Fragment set:html={page.recordsHtml} />
+<h2>References</h2>
+{page.references.length === 0
+  ? <p>No record has been cited for this person yet. The facts above come from compiled family trees and are unverified.</p>
+  : <References references={page.references} />}

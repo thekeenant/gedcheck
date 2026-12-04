@@ -1,0 +1,20 @@
+---
+// Every photograph of the person after the infobox portrait, each linked to where it was found.
+import type { Portrait } from "../../types/generated/Portrait.ts";
+
+interface Props {
+  photos: Portrait[];
+}
+
+const { photos } = Astro.props;
+---
+{photos.length > 0 && (
+  <>
+    <h2>Photographs</h2>
+    <div class="photos">
+      {photos.map((p) => (
+        <figure class="photo"><a href={p.href}><img src={`../${p.src}`} alt={p.title}></a><figcaption>{p.title}<br><span>{p.credit}</span></figcaption></figure>
+      ))}
+    </div>
+  </>
+)}

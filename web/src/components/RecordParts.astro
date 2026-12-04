@@ -1,0 +1,26 @@
+---
+// A source page's record: each image at full size, each folder's reading after its images.
+import type { RecordPart } from "../types/generated/RecordPart.ts";
+import ReadingView from "./ReadingView.astro";
+
+interface Props {
+  parts: RecordPart[];
+}
+
+const { parts } = Astro.props;
+---
+{parts.map((part) => {
+  switch (part.kind) {
+    case "image": {
+      const img = part.image;
+      return (
+        <figure class="source-image"><a href={`../${img.full}`}><img src={`../${img.src}`} alt={img.title} loading="lazy"></a>
+<figcaption>{img.title}. {img.credit}. <a href={`../${img.full}`}>Open full size</a>{img.archive !== null && <> · <a href={img.archive}>See this page at the archive</a></>}</figcaption></figure>
+      );
+    }
+    case "reading":
+      return <ReadingView reading={part.reading} open />;
+    case "notTranscribed":
+      return <p class="hatnote">Not yet transcribed.</p>;
+  }
+})}

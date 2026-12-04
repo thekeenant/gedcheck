@@ -1,0 +1,19 @@
+---
+// One page per family line on the homepage.
+import type { GetStaticPaths } from "astro";
+import Layout from "../../layouts/Layout.astro";
+import LinePage from "../../components/home/LinePage.astro";
+import { data } from "../../lib/data.ts";
+import type { LinePage as Line } from "../../types/generated/LinePage.ts";
+
+export const getStaticPaths = (() =>
+  data.home.lines.map((page) => ({
+    params: { slug: page.file.replace(/^line-/, "").replace(/\.html$/, "") },
+    props: { page },
+  }))) satisfies GetStaticPaths;
+
+const { page }: { page: Line } = Astro.props;
+---
+<Layout path={`people/${page.file}`} title={page.title} description="A family line, generation by generation.">
+<LinePage page={page} />
+</Layout>

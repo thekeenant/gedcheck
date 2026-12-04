@@ -1,0 +1,18 @@
+---
+// A family line's page: father to father, from the earliest known down.
+import type { LinePage } from "../../types/generated/LinePage.ts";
+import PersonLink from "../PersonLink.astro";
+
+interface Props {
+  page: LinePage;
+}
+
+const { page } = Astro.props;
+---
+<h1>{page.title}</h1>
+<p>Father to father, from the earliest known down to <PersonLink link={page.youngest} />. Surnames along the way: {page.surnames}. Under each man, where he was born, and the label of his link to the next generation. Each link carries its label: <span class="label label-proven">proven</span> when an original record names the relationship, <span class="label label-supported">supported</span> when records agree without stating it, <span class="label label-traditional">traditional</span> from compiled trees only, <span class="label label-open">open</span> when no record has been found.</p>
+<ol class="line-steps">
+{page.steps.map((s) => (
+<li><PersonLink link={s.person} />{s.place !== "" && <span class="line-place">{s.place}</span>}{s.fatherOf !== null && <div class="line-link"><span class={`label label-${s.fatherOf}`}>{s.fatherOf}</span> father of</div>}</li>
+))}
+</ol>

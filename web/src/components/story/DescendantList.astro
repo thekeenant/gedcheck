@@ -1,0 +1,18 @@
+---
+// One generation of the descendants list, each with the label of the weakest link down to them.
+import type { Descendant } from "../../types/generated/Descendant.ts";
+import PersonLink from "../PersonLink.astro";
+
+interface Props {
+  descendants: Descendant[];
+}
+
+const { descendants } = Astro.props;
+---
+{descendants.length > 0 && (
+  <ul>
+    {descendants.map((d) => (
+      <li>{d.person !== null && <PersonLink link={d.person} />} <span class={`label label-${d.label}`}>{d.label}</span><Astro.self descendants={d.children} /></li>
+    ))}
+  </ul>
+)}

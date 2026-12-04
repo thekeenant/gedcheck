@@ -1,0 +1,15 @@
+---
+// One card per person with a full story, oldest first.
+import type { StoryCard } from "../../types/generated/StoryCard.ts";
+
+interface Props {
+  cards: readonly StoryCard[];
+}
+
+const { cards } = Astro.props;
+---
+<ul class="entry-grid">
+{cards.map((c) => (
+<li><a class="entry" href={`people/${c.file}`}>{c.picture !== null && <img class="entry-pic" src={c.picture} alt="" loading="lazy">}<b>{c.name}</b><span class="entry-yrs">{c.years}</span><span>{c.opening}</span></a></li>
+))}
+</ul>

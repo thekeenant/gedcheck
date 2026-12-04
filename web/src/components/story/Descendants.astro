@@ -1,0 +1,22 @@
+---
+// The Descendants section: the sunburst family.js draws, and the same descendants as a list.
+import type { Descendant } from "../../types/generated/Descendant.ts";
+import DescendantList from "./DescendantList.astro";
+
+interface Props {
+  id: string;
+  descendants: Descendant[];
+}
+
+const { id, descendants } = Astro.props;
+---
+{descendants.length > 0 && (
+  <>
+    <h2>Descendants</h2>
+    <div id="desc" class="fan-frame" data-person={id}></div>
+    <p class="hatnote">Children, grandchildren and on, four generations, each sized by how many descendants it has. Coloured like the ancestors. Tap a descendant to open their page. Living people show a name only, and their families are not shown.</p>
+    <details class="desc-list" id="desc-list"><summary>Descendants as a list</summary>
+      <DescendantList descendants={descendants} />
+    </details>
+  </>
+)}

@@ -1,0 +1,20 @@
+---
+// The box beside the story: portrait, birth, death and burial, occupation, ancestor numbers.
+import type { Infobox } from "../types/generated/Infobox.ts";
+
+interface Props {
+  box: Infobox;
+}
+
+const { box } = Astro.props;
+---
+<table class="infobox">
+<caption>{box.caption}</caption>
+{box.portrait !== null && (
+  <tr><td colspan="2" class="portrait"><a href={box.portrait.href}><img src={`../${box.portrait.src}`} alt={box.portrait.title}></a><div class="portrait-caption">{box.portrait.title}<br><span>{box.portrait.credit}</span></div></td></tr>
+)}
+{box.rows.map((row) => <tr><th>{row.label}</th><td>{row.value}</td></tr>)}
+{box.ancestorNumbers !== null && (
+  <tr><th><a href="../about.html#numbering">Ancestor no.</a></th><td>{box.ancestorNumbers}</td></tr>
+)}
+</table>

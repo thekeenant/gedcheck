@@ -1,0 +1,19 @@
+---
+// A record's transcription and translation, folded beneath its images.
+import type { Reading } from "../types/generated/Reading.ts";
+
+interface Props {
+  reading: Reading;
+  open?: boolean;
+}
+
+const { reading, open = false } = Astro.props;
+const summary = reading.translation.length === 0 ? "Transcription" : "Transcription and translation";
+---
+<details class="reading" open={open}><summary>{summary}</summary>
+{reading.note !== null && <p class="scan-credit">{reading.note}</p>}
+{reading.transcription !== null && <pre>{reading.transcription}</pre>}
+{reading.translation.map((p) => (
+  <p class={p.note ? "reading-note" : undefined}>{p.spans.map((s) => (s.italic ? <i>{s.text}</i> : s.text))}</p>
+))}
+</details>

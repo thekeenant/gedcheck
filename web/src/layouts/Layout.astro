@@ -1,0 +1,51 @@
+---
+// One page of the site: the head, the family's shared header and footer, and the body.
+import { data } from "../lib/data.ts";
+import { anchorHeadings, escapeHtml, markCurrent, rootFor, stamp } from "../lib/page.ts";
+
+interface Props {
+  /** The page's path from the site root, e.g. `people/I16.html`. */
+  path: string;
+  /** The page's own title, before the site's name. */
+  title: string;
+  description: string;
+  /** Living people's pages stay out of search engines. */
+  noindex?: boolean;
+}
+
+const { path, title, description, noindex = false } = Astro.props;
+const root = rootFor(path);
+const site = data.site;
+const url = `${site.url}${path}`;
+const header = stamp(markCurrent(path, site.header.replaceAll("{root}", root).trimEnd()));
+const footer = stamp(site.footer.replaceAll("{root}", root));
+const body = stamp(anchorHeadings(await Astro.slots.render("default")));
+/** A head tag with one attribute value escaped as the Rust build escapes it. */
+const tag = (start: string, value: string): string => `${start}="${escapeHtml(value)}">`;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title} · {site.title}</title>
+  <Fragment set:html={tag('<meta name="description" content', description)} />
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href={stamp(`${root}style.css"`).slice(0, -1)}>
+  <script is:inline src={stamp(`${root}assets/theme.js"`).slice(0, -1)}></script>
+  {noindex && <meta name="robots" content="noindex">}
+  <link rel="canonical" href={url}>
+  <meta property="og:type" content="website">
+  <Fragment set:html={tag('<meta property="og:site_name" content', site.title)} />
+  <meta property="og:url" content={url}>
+  <Fragment set:html={tag('<meta property="og:title" content', title)} />
+  <Fragment set:html={tag('<meta property="og:description" content', description)} />
+</head>
+<body>
+<Fragment set:html={header} />
+<main>
+<Fragment set:html={body} />
+</main>
+<Fragment set:html={footer} />
+</body>
+</html>

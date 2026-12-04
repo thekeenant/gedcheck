@@ -1,0 +1,56 @@
+---
+// A couple's household page: their story, where each came from, a chapter for each place they
+// lived with its events and sources, their children, records and references.
+import type { HouseholdPage } from "../../types/generated/HouseholdPage.ts";
+import type { HouseholdRef } from "../../types/generated/HouseholdRef.ts";
+import Cites from "../Cites.astro";
+import PersonLink from "../PersonLink.astro";
+import References from "../References.astro";
+import StoryBlocks from "./StoryBlocks.astro";
+
+interface Props {
+  page: HouseholdPage;
+}
+
+const { page } = Astro.props;
+---
+<h1>{page.title}</h1>
+<p class="hatnote">The household of {page.husband !== null && <PersonLink link={page.husband} />} and {page.wife !== null && <PersonLink link={page.wife} />}, from the records, in date order. Each person's own page has the rest of their life.</p>
+{page.story !== null && (
+  <>
+    <h2>Their story</h2>
+    <StoryBlocks blocks={page.story} />
+  </>
+)}
+{page.cameFrom.length > 0 && (
+  <p>{page.cameFrom.map((c, i) => <>{i > 0 && "; "}{c.person !== null && <PersonLink link={c.person} />} grew up in the household of <a href={c.household.file}>{c.household.title}</a></>)}.</p>
+)}
+<h2>Chapters</h2>
+<p class="hatnote">The household's life in the order the records show it, one chapter for each place they lived. Each chapter lists every recorded event with its sources; a chapter's story is written from these facts and appears above them.</p>
+{page.chapters.map((ch) => (
+  <>
+    <h3 class="chapter">{ch.place} <span class="chapter-years">{ch.years}</span></h3>
+    {ch.story !== null ? <StoryBlocks blocks={ch.story} /> : <p class="story-todo">Story not yet written.</p>}
+    <div class="table-scroll"><table class="wikitable">
+      <tr><th>Date</th><th>Who</th><th>What</th><th>Place</th><th>Sources</th></tr>
+      {ch.rows.map((r) => (
+        <tr><td>{r.date}</td><td>{r.who.kind === "both" ? "Both" : r.who.person !== null && <PersonLink link={r.who.person} />}</td><td>{r.what}</td><td>{r.place}</td><td><Cites cites={r.cites} /></td></tr>
+      ))}
+    </table></div>
+  </>
+))}
+{page.children.length > 0 && (
+  <>
+    <h2>Children</h2>
+    <ul>
+      {page.children.map((c) => (
+        <li>{c.person !== null && <PersonLink link={c.person} />}{c.households.length > 0 && <>: see {c.households.map((h: HouseholdRef, i) => <>{i > 0 && ", "}<a href={h.file}>{h.title}</a></>)}</>}</li>
+      ))}
+    </ul>
+  </>
+)}
+<Fragment set:html={page.recordsHtml} />
+<h2>References</h2>
+{page.references.length === 0
+  ? <p>No record has been cited for this household yet.</p>
+  : <References references={page.references} />}

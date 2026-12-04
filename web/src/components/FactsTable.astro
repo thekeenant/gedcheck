@@ -1,0 +1,24 @@
+---
+// Every recorded fact in life order, with its sources.
+import type { Fact } from "../types/generated/Fact.ts";
+import Cites from "./Cites.astro";
+
+interface Props {
+  facts: Fact[];
+}
+
+const { facts } = Astro.props;
+---
+<div class="table-scroll"><table class="wikitable">
+<tr><th>Fact</th><th>Date</th><th>Place</th><th>Sources</th></tr>
+{facts.map((fact) => {
+  switch (fact.kind) {
+    case "name":
+      return <tr><td>{fact.label}</td><td colspan="2">{fact.name}</td><td><Cites cites={fact.cites} /></td></tr>;
+    case "undated":
+      return <tr><td>{fact.what}</td><td colspan="2">date and place unknown</td><td><Cites cites={fact.cites} /></td></tr>;
+    case "dated":
+      return <tr><td>{fact.what}</td><td>{fact.date}</td><td>{fact.place}</td><td><Cites cites={fact.cites} /></td></tr>;
+  }
+})}
+</table></div>

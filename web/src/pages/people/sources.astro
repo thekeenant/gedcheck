@@ -1,0 +1,8 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import SourceIndex from "../../components/SourceIndex.astro";
+import { data } from "../../lib/data.ts";
+---
+<Layout path="people/sources.html" title="Sources" description="Every record the site cites.">
+  <SourceIndex index={data.sourceIndex} />
+</Layout>

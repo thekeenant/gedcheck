@@ -1,0 +1,26 @@
+---
+// Everyone who has died, by surname, earliest born first, with a filter box.
+import type { PeopleIndex } from "../types/generated/PeopleIndex.ts";
+import PersonLink from "./PersonLink.astro";
+
+interface Props {
+  index: PeopleIndex;
+}
+
+const { index } = Astro.props;
+---
+<h1>People</h1>
+<p>Everyone in the family history who has died, by surname, earliest born first. Living people are left out. See also the <a href="places.html">index of places</a> and the <a href="../tree.html">family chart</a>.</p>
+<form class="find" role="search" onsubmit="return false"><label for="filter">Find a person</label><input id="filter" type="search" placeholder="Type part of a name" autocomplete="off"></form>
+<p id="filter-count" class="hatnote" hidden></p>
+<p class="toc">{index.letters.map((l, i) => <>{i > 0 && " "}<a href={`#letter-${l.letter}`}>{l.label}</a></>)}</p>
+{index.groups.map((g) => (
+  <>
+    <h2 id={g.anchor ?? undefined}>{g.surname}</h2>
+    <ul>
+      {g.people.map((p) => <li><PersonLink link={p} /></li>)}
+    </ul>
+  </>
+))}
+<script is:inline src="../assets/names.js"></script>
+<script is:inline src="../assets/people-filter.js"></script>

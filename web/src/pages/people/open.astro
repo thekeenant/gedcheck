@@ -1,0 +1,8 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import OpenIndex from "../../components/story/OpenIndex.astro";
+import { data } from "../../lib/data.ts";
+---
+<Layout path="people/open.html" title="Open questions" description="What the records have not yet answered about the family, and where the answers may be.">
+  <OpenIndex entries={data.openQuestions} />
+</Layout>

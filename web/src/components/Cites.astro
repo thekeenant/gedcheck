@@ -1,0 +1,13 @@
+---
+// The superscript reference marks after a fact, or the [source needed] flag.
+import type { Cites } from "../types/generated/Cites.ts";
+
+interface Props {
+  cites: Cites;
+}
+
+const { cites } = Astro.props;
+---
+{cites.kind === "needed"
+  ? <span class="needed">[source needed]</span>
+  : cites.numbers.map((n) => <sup class="ref"><a href={`#ref-${n}`}>[{n}]</a></sup>)}

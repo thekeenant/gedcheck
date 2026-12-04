@@ -1,0 +1,11 @@
+---
+import type { Card } from "../types/generated/Card.ts";
+import FamilyCard from "./FamilyCard.astro";
+
+interface Props {
+  cards: Card[];
+}
+
+const { cards } = Astro.props;
+---
+<div class="fchips">{cards.map((card) => <FamilyCard card={card} />)}</div>

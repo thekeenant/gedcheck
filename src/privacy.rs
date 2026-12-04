@@ -1,0 +1,257 @@
+//! The public copy of the tree for the website.
+//!
+//! Living people are left out, meaning anyone born in the last 100 years without a
+//! death record: their names at most, with no dates or places.
+
+use std::collections::BTreeSet;
+
+use crate::gedcom::Node;
+use crate::places;
+use crate::tree::{Person, Tree};
+
+const LIVING_WINDOW: i32 = 100;
+
+/// What the public copy keeps, by record type. Everything else is dropped: notes, sources,
+/// media, Geni ids, change dates, schools, contact details, submitter records. An allowlist,
+/// so a new kind of field in a future export stays private until someone adds it here.
+const KEEP_RECORDS: &[&str] = &["HEAD", "INDI", "FAM", "TRLR"];
+const KEEP_HEAD: &[&str] = &["GEDC", "CHAR"];
+const KEEP_GEDC: &[&str] = &["VERS", "FORM"];
+const KEEP_DEAD: &[&str] = &[
+    "NAME", "SEX", "BIRT", "CHR", "BAPM", "DEAT", "BURI", "EMIG", "IMMI", "OCCU", "FAMC", "FAMS",
+];
+const KEEP_LIVING: &[&str] = &["NAME", "SEX", "FAMC", "FAMS"];
+const KEEP_NAME: &[&str] = &["GIVN", "SURN"];
+const KEEP_FAM: &[&str] = &["HUSB", "WIFE", "CHIL", "MARR"];
+const KEEP_FAM_LIVING: &[&str] = &["HUSB", "WIFE", "CHIL"];
+/// The youngest age at marriage assumed when a marriage date is all there is.
+const MARRIAGE_AGE: i32 = 15;
+/// Generation length used to guess a birth year from a relative's.
+const GENERATION: i32 = 25;
+
+fn estimated_birth(person: &Person, tree: &Tree) -> Option<i32> {
+    if let Some(born) = person.born() {
+        return Some(born.low);
+    }
+    let from_parents = tree
+        .parents_of(person)
+        .into_iter()
+        .flat_map(|p| [p.father, p.mother])
+        .flatten()
+        .filter_map(|p| p.born().map(|b| b.low + GENERATION));
+    let from_children = tree
+        .children_of(person)
+        .filter_map(|c| c.born().map(|b| b.low - GENERATION));
+    // A marriage puts the birth at least MARRIAGE_AGE years before it.
+    let from_marriages = person
+        .spouse_families
+        .iter()
+        .filter_map(|f| tree.families.get(f)?.married.map(|m| m.low - MARRIAGE_AGE));
+    from_parents
+        .chain(from_children)
+        .chain(from_marriages)
+        .min()
+}
+
+/// Living unless shown otherwise: a person with no dates and no dated relatives counts as living.
+pub fn is_living(person: &Person, tree: &Tree, this_year: i32) -> bool {
+    if person.has_death_record {
+        return false;
+    }
+    estimated_birth(person, tree).is_none_or(|born| born > this_year - LIVING_WINDOW)
+}
+
+fn keep(node: &Node, tags: &[&str]) -> Vec<Node> {
+    node.children
+        .iter()
+        .filter(|c| tags.contains(&c.tag.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// An event's date, and its place folded into one PLAC line. Geni splits places between PLAC
+/// and an ADDR block; the tree viewer reads only PLAC. Street lines never pass, since
+/// `places::describe` reads only CITY, STAE and CTRY.
+fn event_children(event: &Node) -> Vec<Node> {
+    let line = |tag: &str, value: String| Node {
+        level: event.level + 1,
+        xref: None,
+        tag: tag.to_owned(),
+        value,
+        children: Vec::new(),
+    };
+    let mut out = Vec::new();
+    let date = event.text("DATE");
+    if !date.is_empty() {
+        out.push(line("DATE", date.to_owned()));
+    }
+    let place = places::describe(event);
+    if !place.is_empty() {
+        out.push(line("PLAC", place));
+    }
+    out
+}
+
+/// Keep the allowed children of a person or family, and the allowed grandchildren under them.
+fn filter_record(rec: &Node, tags: &[&str]) -> Node {
+    let children = keep(rec, tags)
+        .into_iter()
+        .map(|child| {
+            let grandchildren = match child.tag.as_str() {
+                "NAME" => keep(&child, KEEP_NAME),
+                "GEDC" => keep(&child, KEEP_GEDC),
+                "FAMC" | "FAMS" | "HUSB" | "WIFE" | "CHIL" | "SEX" | "CHAR" | "OCCU" => Vec::new(),
+                _ => event_children(&child),
+            };
+            Node {
+                children: grandchildren,
+                ..child
+            }
+        })
+        .collect();
+    Node {
+        children,
+        ..rec.clone()
+    }
+}
+
+/// The public copy: an allowlist of fields, with living people reduced to a name.
+pub fn public_copy(records: &[Node], tree: &Tree, this_year: i32) -> Vec<Node> {
+    let living: BTreeSet<&str> = tree
+        .people
+        .values()
+        .filter(|p| is_living(p, tree, this_year))
+        .map(|p| p.xref.as_str())
+        .collect();
+    let has_living_spouse =
+        |rec: &Node| living.contains(rec.text("HUSB")) || living.contains(rec.text("WIFE"));
+    records
+        .iter()
+        .filter(|rec| KEEP_RECORDS.contains(&rec.tag.as_str()))
+        .map(|rec| {
+            let xref = rec.xref.as_deref().unwrap_or("");
+            let tags = match rec.tag.as_str() {
+                "HEAD" => KEEP_HEAD,
+                "INDI" if living.contains(xref) => KEEP_LIVING,
+                "INDI" => KEEP_DEAD,
+                // A marriage date or place would date a living person.
+                "FAM" if has_living_spouse(rec) => KEEP_FAM_LIVING,
+                "FAM" => KEEP_FAM,
+                _ => &[],
+            };
+            filter_record(rec, tags)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{gedcom, tree};
+    use googletest::prelude::*;
+
+    const SAMPLE: &str = "\
+0 HEAD
+1 SUBM @U1@
+1 CHAR UTF-8
+0 @U1@ SUBM
+1 NAME Owner
+1 ADDR 1 Example Street
+0 @I1@ INDI
+1 NAME Hans Olsen /Fjeld/
+1 BIRT
+2 DATE 9 MAR 1830
+2 PLAC Nordre Fjeld, Valle, Aust-Agder, Norway
+1 ADDR 99 Private Road
+1 SUBM @U1@
+1 NOTE Mentions a living grandchild
+1 OBJE
+2 FILE https://media.example/photo.jpg
+1 RFN geni:1
+1 BURI
+2 SOUR @S1@
+2 ADDR
+3 ADR1 12 Church Lane
+3 CITY Westby
+0 @I3@ INDI
+1 NAME Living /Example/
+1 BIRT
+2 DATE 1990
+2 PLAC St. Ansgar, Iowa
+1 NOTE Private note
+2 CONT second line
+1 FAMC @F2@
+0 @I5@ INDI
+1 NAME Parent /Recent/
+1 FAMS @F2@
+0 @F2@ FAM
+1 HUSB @I5@
+1 CHIL @I3@
+1 MARR
+2 DATE 1985
+0 TRLR
+";
+
+    fn public(text: &str) -> String {
+        let records = gedcom::parse(text).unwrap();
+        gedcom::serialize(&public_copy(&records, &tree::build(&records), 2026))
+    }
+
+    #[gtest]
+    fn hides_living_people_and_every_address() {
+        let out = public(SAMPLE);
+        expect_that!(out, contains_substring("Living /Example/"));
+        expect_that!(out, contains_substring("9 MAR 1830"));
+        expect_that!(out, contains_substring("2 PLAC Westby"));
+        for hidden in [
+            "1990",
+            "St. Ansgar",
+            "Example Street",
+            "Owner",
+            "Private note",
+            "1985",
+            "Oak",
+        ] {
+            expect_that!(out, not(contains_substring(hidden)), "{hidden}");
+        }
+    }
+
+    #[gtest]
+    fn undated_parent_of_recent_child_counts_as_living() {
+        let records = gedcom::parse(SAMPLE).unwrap();
+        let tree = tree::build(&records);
+        expect_that!(is_living(&tree.people["@I5@"], &tree, 2026), eq(true));
+    }
+
+    #[gtest]
+    fn undated_person_alone_counts_as_living_and_old_relative_does_not() {
+        let text = "0 @A@ INDI\n1 NAME Nobody /Known/\n\
+                    0 @P@ INDI\n1 NAME P /X/\n1 FAMS @F@\n\
+                    0 @C@ INDI\n1 NAME C /X/\n1 BIRT\n2 DATE 1850\n1 FAMC @F@\n\
+                    0 @F@ FAM\n1 HUSB @P@\n1 CHIL @C@\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        expect_that!(is_living(&tree.people["@A@"], &tree, 2026), eq(true));
+        expect_that!(is_living(&tree.people["@P@"], &tree, 2026), eq(false));
+    }
+
+    #[gtest]
+    fn an_old_marriage_dates_an_undated_spouse() {
+        let text = "0 @W@ INDI\n1 NAME Greta /T/\n1 FAMS @F@\n\
+                    0 @F@ FAM\n1 WIFE @W@\n1 MARR\n2 DATE 1802\n\
+                    0 @V@ INDI\n1 NAME Recent /T/\n1 FAMS @G@\n\
+                    0 @G@ FAM\n1 WIFE @V@\n1 MARR\n2 DATE 1990\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        expect_that!(is_living(&tree.people["@W@"], &tree, 2026), eq(false));
+        expect_that!(is_living(&tree.people["@V@"], &tree, 2026), eq(true));
+    }
+
+    #[gtest]
+    fn death_record_without_date_is_not_living() {
+        let text = "0 @A@ INDI\n1 NAME Gone /X/\n1 BIRT\n2 DATE 1950\n1 DEAT Y\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        expect_that!(is_living(&tree.people["@A@"], &tree, 2026), eq(false));
+    }
+}

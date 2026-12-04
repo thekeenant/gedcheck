@@ -1,0 +1,34 @@
+---
+// A hand-written page (the homepage, a region page) with its generated sections filled. The
+// page's own HTML arrives with the shared header already in place; its asset links get the
+// current versions.
+import type { FilledPage } from "../../types/generated/FilledPage.ts";
+import { stamp } from "../../lib/page.ts";
+import FindCards from "./FindCards.astro";
+import ImmigrantRows from "./ImmigrantRows.astro";
+import LineCards from "./LineCards.astro";
+import StoryCards from "./StoryCards.astro";
+
+interface Props {
+  page: FilledPage;
+}
+
+const { page } = Astro.props;
+// Astro writes the doctype itself.
+const html = (s: string, first: boolean): string =>
+  stamp(first ? s.replace(/^\s*<!doctype html>\s*/i, "") : s);
+---
+{page.parts.map((part, i) => {
+  if (part.kind === "html") return <Fragment set:html={html(part.html, i === 0)} />;
+  const s = part.section;
+  switch (s.kind) {
+    case "finds":
+      return <><FindCards cards={s.cards} root="" /><p class="more"><a href="people/finds.html">All the finds</a></p>{"\n"}</>;
+    case "lines":
+      return <LineCards cards={s.cards} />;
+    case "stories":
+      return <StoryCards cards={s.cards} />;
+    case "immigrants":
+      return <ImmigrantRows rows={s.rows} />;
+  }
+})}

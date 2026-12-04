@@ -1,0 +1,14 @@
+---
+// A person's open questions: what the records do not answer, and where the answer may be.
+import type { Block } from "../../types/generated/Block.ts";
+import StoryBlocks from "./StoryBlocks.astro";
+
+interface Props {
+  blocks: Block[];
+}
+
+const { blocks } = Astro.props;
+---
+<h2 id="open">Open questions</h2>
+<p class="hatnote">What the records found so far do not answer, and where the answer may be. <a href="open.html">All open questions</a>.</p>
+<StoryBlocks blocks={blocks} />

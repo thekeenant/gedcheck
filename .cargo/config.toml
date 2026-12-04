@@ -1,0 +1,6 @@
+[alias]
+xtask = "run -q -p xtask --"
+
+[env]
+# ts-rs writes the TypeScript types for `site::view` here (`cargo xtask gen-types`).
+TS_RS_EXPORT_DIR = { value = "web/src/types/generated", relative = true }

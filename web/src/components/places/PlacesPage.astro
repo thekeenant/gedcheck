@@ -1,0 +1,25 @@
+---
+// The Places page: the map of every place, then the same places from the country down.
+import type { PlacesPage } from "../../types/generated/PlacesPage.ts";
+import PlaceNode from "./PlaceNode.astro";
+
+interface Props {
+  page: PlacesPage;
+}
+
+const { page } = Astro.props;
+---
+<h1>Places</h1>
+<p>Every place recorded for someone who has died: where they were born, lived, owned land, died and were buried. Shaded areas are countries, states and counties; dots are towns and farms, sized by how much happened there. Tap one for who was there.{page.landIntro !== null && ` ${page.landIntro}`}</p>
+<div id="map" class="map" role="region" aria-label="Map of the family places; the same places are listed below"></div>
+<p class="map-credit">Map data © OpenStreetMap contributors; Norwegian topographic map © Kartverket (CC BY 4.0). Places found with OpenStreetMap's Nominatim.</p>
+<h2>All places</h2>
+<p class="hatnote">From the country down. Open a place to see the places within it and who was there; hover over a person for the place as the record writes it.</p>
+<form class="find" role="search" onsubmit="return false"><label for="place-filter">Find a place</label><input id="place-filter" type="search" placeholder="Type part of a place name" autocomplete="off"></form>
+<p id="place-count" class="hatnote" hidden></p>
+<div class="gazetteer">
+{page.countries.map((c) => <PlaceNode node={c} />)}</div>
+<script is:inline src="../assets/places.js"></script>
+<link rel="stylesheet" href="../assets/vendor/maplibre-gl.css">
+<script is:inline src="../assets/vendor/maplibre-gl.js"></script>
+<script is:inline src="../assets/map.js"></script>

@@ -1,0 +1,19 @@
+---
+// One page per find with records.
+import type { GetStaticPaths } from "astro";
+import Layout from "../../layouts/Layout.astro";
+import FindPage from "../../components/home/FindPage.astro";
+import { data } from "../../lib/data.ts";
+import type { FindPage as Find } from "../../types/generated/FindPage.ts";
+
+export const getStaticPaths = (() =>
+  data.home.findPages.map((page) => ({
+    params: { slug: page.file.replace(/^find-/, "").replace(/\.html$/, "") },
+    props: { page },
+  }))) satisfies GetStaticPaths;
+
+const { page }: { page: Find } = Astro.props;
+---
+<Layout path={`people/${page.file}`} title={page.headline} description="A find and the records it rests on.">
+<FindPage page={page} />
+</Layout>

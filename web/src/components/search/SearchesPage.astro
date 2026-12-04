@@ -1,0 +1,50 @@
+---
+// Every record set searched for the family, by family line, with what each showed.
+import type { SearchOutcome as Outcome } from "../../types/generated/SearchOutcome.ts";
+import type { SearchesPage } from "../../types/generated/SearchesPage.ts";
+import Named from "./Named.astro";
+
+interface Props {
+  page: SearchesPage;
+}
+
+const { page } = Astro.props;
+const all = page.groups.flatMap((g) => g.searches);
+const count = (o: Outcome): number => all.filter((s) => s.outcome === o).length;
+const LABELS: Readonly<Record<Outcome, string>> = {
+  found: "Found",
+  partly: "Partly found",
+  nothing: "Nothing found",
+};
+---
+<h1>Sources searched</h1>
+<p class="hatnote">Every record set searched for the family, with what it showed. A search that found nothing is listed too: it shows where an answer is not.</p>
+<p class="search-count">{all.length} sources searched: {count("found")} with records found, {count("partly")} in part, {count("nothing")} with nothing found.</p>
+{page.groups.length > 1 && (
+  <p class="search-lines">{page.groups.map((g, i) => <>{i > 0 && " · "}<a href={`#${g.anchor}`}>{g.name}</a> ({g.searches.length})</>)}</p>
+)}
+{page.groups.map((group) => (
+  <>
+    <h2 id={group.anchor}>{group.name}</h2>
+    <ul class="search-list">
+      {group.searches.map((s) => {
+        const meta: Array<"place" | "years" | "people"> = [];
+        if (s.place !== null) meta.push("place");
+        if (s.years !== null) meta.push("years");
+        if (s.people.length > 0) meta.push("people");
+        return (
+          <li class={`search ${s.outcome}`}>
+            <h3>{s.title} <span class={`search-tag ${s.outcome}`}>{LABELS[s.outcome]}</span></h3>
+            {meta.length > 0 && (
+              <p class="search-meta">{meta.map((m, i) => <>{i > 0 && ". "}{m === "place" && s.place}{m === "years" && <>Records of {s.years}</>}{m === "people" && <>For {s.people.map((p, j) => <>{j > 0 && ", "}<Named named={p} /></>)}</>}</>)}</p>
+            )}
+            {s.text !== "" && <p>{s.text}</p>}
+            {s.records.length > 0 && (
+              <p class="search-records">Records: {s.records.map((r, j) => <>{j > 0 && "; "}<Named named={r} /></>)}</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  </>
+))}

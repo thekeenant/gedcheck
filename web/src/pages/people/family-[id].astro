@@ -1,0 +1,16 @@
+---
+// One page per couple whose household has a page.
+import type { GetStaticPaths } from "astro";
+import Layout from "../../layouts/Layout.astro";
+import HouseholdPage from "../../components/story/HouseholdPage.astro";
+import { data } from "../../lib/data.ts";
+import type { HouseholdPage as Household } from "../../types/generated/HouseholdPage.ts";
+
+export const getStaticPaths = (() =>
+  data.households.map((page) => ({ params: { id: page.id }, props: { page } }))) satisfies GetStaticPaths;
+
+const { page }: { page: Household } = Astro.props;
+---
+<Layout path={`people/${page.file}`} title={page.title} description={page.description}>
+  <HouseholdPage page={page} />
+</Layout>

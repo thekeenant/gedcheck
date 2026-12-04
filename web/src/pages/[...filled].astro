@@ -1,0 +1,17 @@
+---
+// The family's hand-written pages with generated sections: the homepage and the region pages.
+import type { GetStaticPaths } from "astro";
+import FilledPage from "../components/home/FilledPage.astro";
+import { data } from "../lib/data.ts";
+import type { FilledPage as Filled } from "../types/generated/FilledPage.ts";
+
+export const getStaticPaths = (() =>
+  data.home.filled.map((page) => ({
+    // "index.html" is the root route; "lines/norway.html" is "lines/norway".
+    params: { filled: page.path === "index.html" ? undefined : page.path.replace(/\.html$/, "") },
+    props: { page },
+  }))) satisfies GetStaticPaths;
+
+const { page }: { page: Filled } = Astro.props;
+---
+<FilledPage page={page} />

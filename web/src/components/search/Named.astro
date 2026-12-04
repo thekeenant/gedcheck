@@ -1,0 +1,11 @@
+---
+// A name in a search entry: linked when it has a page.
+import type { SearchName } from "../../types/generated/SearchName.ts";
+
+interface Props {
+  named: SearchName;
+}
+
+const { named } = Astro.props;
+---
+{named.href === null ? named.name : <a href={named.href}>{named.name}</a>}

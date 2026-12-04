@@ -1,0 +1,13 @@
+# An invented family for trying gedcheck. Every person, place and record in it is made up.
+
+[site]
+title = "Example Family History"
+url = "https://family.example/"
+root = "@I1@"
+compiled_tree_credits = []
+
+[[region_pages]]
+page = "ohio.html"
+places = ["Ohio"]
+abbreviations = ["OH"]
+lines = [{ name = "Example", root = "@I1@" }]

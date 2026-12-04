@@ -1,0 +1,8 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import PeopleIndex from "../../components/PeopleIndex.astro";
+import { data } from "../../lib/data.ts";
+---
+<Layout path="people/index.html" title="People" description="Everyone in the family history, by surname.">
+  <PeopleIndex index={data.peopleIndex} />
+</Layout>

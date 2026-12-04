@@ -1,0 +1,15 @@
+---
+// The Stories page: every household page, those with a written story first.
+import type { StoryEntry } from "../../types/generated/StoryEntry.ts";
+
+interface Props {
+  entries: StoryEntry[];
+}
+
+const { entries } = Astro.props;
+---
+<h1>Stories</h1>
+<p class="hatnote">One page for each couple and their household, in chapters by the places they lived. Every chapter lists the recorded events with their sources; the stories are being written from those facts, chapter by chapter. Direct ancestors come first, oldest generation last.</p>
+<ul class="story-list">
+  {entries.map((e) => <li><a href={e.file}>{e.title}</a>{e.written && <> <span class="label label-proven">story</span></>}</li>)}
+</ul>

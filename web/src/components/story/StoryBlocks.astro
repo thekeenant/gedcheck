@@ -1,0 +1,21 @@
+---
+// Story text: paragraphs, lists and, in open questions, a heading for each question.
+import type { Block } from "../../types/generated/Block.ts";
+import Inlines from "./Inlines.astro";
+
+interface Props {
+  blocks: Block[];
+}
+
+const { blocks } = Astro.props;
+---
+{blocks.map((block) => {
+  switch (block.kind) {
+    case "paragraph":
+      return <p><Inlines inlines={block.inlines} /></p>;
+    case "list":
+      return <ul>{block.items.map((item) => <li><Inlines inlines={item} /></li>)}</ul>;
+    case "heading":
+      return <h3>{block.text}</h3>;
+  }
+})}

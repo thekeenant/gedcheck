@@ -1,0 +1,45 @@
+---
+// A page per source of evidence: what it is, where the original is, our reading of it, who it
+// names, then the record itself with its transcription.
+import type { SourcePage } from "../types/generated/SourcePage.ts";
+import PersonLink from "./PersonLink.astro";
+import RecordParts from "./RecordParts.astro";
+
+interface Props {
+  page: SourcePage;
+}
+
+const { page } = Astro.props;
+const people = page.named.length;
+---
+<p class="crumb"><a href="sources.html">Sources</a></p>
+<h1>{page.title}</h1>
+<p class="source-kind">{page.kindText}</p>
+{page.publicationHtml !== null && <p class="source-where">Where the original is: <Fragment set:html={page.publicationHtml} /></p>}
+{page.notes.map((n) => <p>{n}</p>)}
+{page.reading.length > 0 && (
+  <>
+    <h2>What it may tell us</h2>
+    <p class="hatnote">What the record shows when read with the others, and what it may mean. A guess is marked as one.</p>
+    {page.reading.map((p) => <p>{p}</p>)}
+  </>
+)}
+<h2>Who it names</h2>
+<p class="hatnote">{people === 1 ? "One person" : `${people} people`} on this site, and what the record shows about each.</p>
+<ul class="source-names">
+{page.named.map((n) => (
+  <li><PersonLink link={n.person} /><ul>
+{n.facts.map((c) => (
+  <li>{c.what}{c.page !== "" && <> <span class="yrs">({c.page})</span></>}{c.text !== "" && <blockquote>{c.text.split("\n").map((line, i) => <>{i > 0 && <br>}{line}</>)}</blockquote>}</li>
+))}
+</ul></li>
+))}
+</ul>
+{(page.record.length > 0 || page.documents.length > 0) && (
+  <>
+    <h2>The record</h2>
+    <p class="hatnote">The images, with the record's own words transcribed and translated in full.</p>
+    {page.documents.map((d) => <p class="source-document"><a href={`../${d.path}`}>{d.title}</a> (PDF). {d.credit}.</p>)}
+    <RecordParts parts={page.record} />
+  </>
+)}

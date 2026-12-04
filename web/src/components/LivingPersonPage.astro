@@ -1,0 +1,22 @@
+---
+// A living member of the immediate family: name, family links and the ancestor chart only.
+import type { LivingPage } from "../types/generated/LivingPage.ts";
+import Ancestors from "./Ancestors.astro";
+import Cards from "./Cards.astro";
+
+interface Props {
+  page: LivingPage;
+}
+
+const { page } = Astro.props;
+---
+<h1>{page.name}</h1>
+<p class="page-tools"><a href={`../tree.html#${page.id}`}>See {page.name} in the family chart</a></p>
+<p class="hatnote">{page.detail === "living" ? page.name : `${page.name}, ${page.detail},`} is living, so this page shows a name and family links only.</p>
+<h2>Family</h2>
+<div class="family">
+{page.groups.map((g) => <><h3 class="fhead">{g.heading}</h3>
+<Cards cards={g.cards} /></>)}
+</div>
+<Ancestors id={page.id} />
+<script is:inline src="../assets/family.js" data-root="../"></script>

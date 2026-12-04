@@ -1,0 +1,11 @@
+---
+// The fan chart of ancestors, drawn by family.js.
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+---
+<h2>Ancestors</h2>
+<div id="fan" class="fan-frame" data-person={id}></div>
+<p class="hatnote">Coloured by the weakest link on the way: <span class="label label-proven">proven</span> <span class="label label-supported">supported</span> <span class="label label-traditional">traditional</span> <span class="label label-open">open</span>. Tap an ancestor to open their page; the buttons add generations and zoom. The <a href={`../tree.html#${id}`}>family chart</a> shows the whole tree.</p>

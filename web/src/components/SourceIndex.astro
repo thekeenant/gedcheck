@@ -1,0 +1,22 @@
+---
+// The Sources index: every source with a page, those with images first.
+import type { SourceIndex } from "../types/generated/SourceIndex.ts";
+
+interface Props {
+  index: SourceIndex;
+}
+
+const { index } = Astro.props;
+---
+<h1>Sources</h1>
+<p>Every record the site cites, with the images we have of it, our transcription, a link to the original, and everyone it names. Records with images come first.</p>
+{index.groups.map((g) => (
+  <>
+    <h2>{g.heading}</h2>
+    <ul class="source-list">
+    {g.sources.map((s) => (
+      <li><a href={s.file}>{s.title}</a> <span class="yrs">{s.kind}, {s.people} {s.people === 1 ? "person" : "people"}</span></li>
+    ))}
+    </ul>
+  </>
+))}

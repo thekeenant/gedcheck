@@ -1,0 +1,15 @@
+---
+// One card per great-grandparent's paternal line, each opening the line's page.
+import type { LineCard } from "../../types/generated/LineCard.ts";
+
+interface Props {
+  cards: readonly LineCard[];
+}
+
+const { cards } = Astro.props;
+---
+<ul class="entry-grid">
+{cards.map((c) => (
+<li><a class="entry" href={`people/${c.file}`}>{c.picture !== null && <img class="entry-pic" src={c.picture} alt="" loading="lazy">}<b>The {c.surname} line</b><span class="entry-yrs">{c.surnames}</span><span>{c.generations} generations, back to {c.backTo}. {c.proof}</span><span class="proof-bar" aria-hidden="true">{c.links.map((l) => <i class={`link-${l}`}></i>)}</span></a></li>
+))}
+</ul>

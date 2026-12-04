@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Example Family History</title>
+  <meta name="description" content="An invented family history: the example that comes with gedcheck.">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="assets/theme.js"></script>
+  <link rel="canonical" href="https://family.example/index.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Example Family History">
+  <meta property="og:url" content="https://family.example/index.html">
+  <meta property="og:title" content="Example Family History">
+  <meta property="og:description" content="An invented family history: the example that comes with gedcheck.">
+</head>
+<body>
+  <header class="site-header">
+  <a class="site-name" href="index.html">Example Family History</a>
+  <nav aria-label="Site">
+    <a href="index.html">Home</a>
+    <a href="people/index.html">People</a>
+    <a href="people/places.html">Places</a>
+    <a href="tree.html">Chart</a>
+    <a href="people/finds.html">Finds</a>
+    <a href="people/stories.html">Stories</a>
+    <a href="people/open.html">Questions</a>
+    <a href="about.html">About</a>
+  </nav>
+  <form class="site-search" action="search.html" role="search"><input name="q" type="search" placeholder="Search people, places, pages" aria-label="Search the site" data-suggest></form>
+  <button id="theme" class="theme-switch" type="button">Theme: auto</button>
+  <script src="assets/names.js"></script>
+  <script src="assets/suggest.js" data-root=""></script>
+</header>
+  <main>
+    <h1>Example Family History</h1>
+    <p>An invented family, made up to show what gedcheck builds. Each person has a page with their life events, their family and the records behind them.</p>
+    <form class="find home-find" action="search.html" role="search">
+      <label for="home-find">Search the family history</label>
+      <input id="home-find" name="q" type="search" placeholder="A name or a place" data-suggest>
+    </form>
+    <p class="page-tools">Or start from someone in the <a href="tree.html">family chart</a>.</p>
+
+    <h2>The tree so far</h2>
+    <figure class="fan-figure">
+      <svg id="fan" data-root="I1" role="img" aria-label="Fan chart of ancestors, coloured by how each link is proven"></svg>
+      <figcaption><span id="fan-count"></span> <span id="fan-info" aria-live="polite"></span></figcaption>
+      <p class="fan-key"><span class="key-proven">proven</span> <span class="key-supported">supported</span> <span class="key-traditional">family tradition</span> <span class="key-open">not yet proven</span></p>
+    </figure>
+    <script src="assets/fan.js" defer></script>
+
+    <h2>Latest finds</h2>
+<!-- generated:finds -->
+<!-- /generated:finds -->
+
+    <h2>Family lines</h2>
+<!-- generated:lines -->
+<!-- /generated:lines -->
+
+    <h2>Stories</h2>
+<!-- generated:stories -->
+<!-- /generated:stories -->
+    <p class="more"><a href="people/stories.html">All the stories</a> · <a href="ohio.html">The family in Ohio</a></p>
+  </main>
+  <footer class="site-footer">
+  A family history. Living people appear by name only.
+  Every parent-child link is labelled <a href="about.html">proven, supported, traditional or open</a>.
+</footer>
+</body>
+</html>

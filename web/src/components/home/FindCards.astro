@@ -1,0 +1,17 @@
+---
+// The finds as picture cards. Paths in the data are from the site root.
+import type { FindCard } from "../../types/generated/FindCard.ts";
+
+interface Props {
+  cards: readonly FindCard[];
+  /** The way from the page to the site root: "" on the homepage, "../" under people/. */
+  root: string;
+}
+
+const { cards, root } = Astro.props;
+---
+<ul class="entry-grid finds">
+{cards.map((c) => (
+<li><a class="entry" href={`${root}${c.href}`}>{c.picture !== null && <img class="entry-pic" src={`${root}${c.picture}`} alt="" loading="lazy">}<span class="entry-yrs">{c.date}</span><b>{c.headline}{c.unlinked && <> <span class="unlinked-tag">not linked</span></>}</b><span>{c.text}</span></a></li>
+))}
+</ul>

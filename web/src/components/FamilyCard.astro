@@ -1,0 +1,27 @@
+---
+// A relative as a card: a portrait or silhouette, the name and years, linking to their page.
+// A living person outside the immediate family is a name alone, with no page.
+import type { Card } from "../types/generated/Card.ts";
+
+interface Props {
+  card: Card;
+}
+
+const { card } = Astro.props;
+
+/** The square on a card with no portrait: a head-and-shoulders outline. */
+const SILHOUETTE =
+  '<span class="fpic fpic-none" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="15" r="7"/><path d="M6 38c0-8 6-13 14-13s14 5 14 13z"/></svg></span>';
+---
+{card.kind === "unknown" && <span class="fcard fcard-unknown">{card.text}</span>}
+{card.kind === "family" && (
+  <a class="fcard fcard-pic" href={card.file}><Fragment set:html={SILHOUETTE} /><span class="ftext"><span class="fname">{card.name}</span><span class="fyears">{card.detail}</span></span></a>
+)}
+{card.kind === "living" && (
+  <span class="fcard fcard-pic"><Fragment set:html={SILHOUETTE} /><span class="ftext"><span class="fname fname-plain">{card.name}</span><span class="fyears">{card.detail}</span></span></span>
+)}
+{card.kind === "person" && (
+  <a class="fcard fcard-pic" href={card.file}>{card.picture === null
+    ? <Fragment set:html={SILHOUETTE} />
+    : <img class="fpic" src={`../${card.picture}`} alt="" loading="lazy">}<span class="ftext"><span class="fname">{card.name}</span>{card.years !== "" && <span class="fyears">{card.years}</span>}</span></a>
+)}

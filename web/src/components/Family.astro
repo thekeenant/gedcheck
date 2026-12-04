@@ -1,0 +1,35 @@
+---
+// Parents (with the label on each link), brothers and sisters, then each marriage with its
+// children, as cards to move through the family one page at a time.
+import type { FamilyView } from "../types/generated/FamilyView.ts";
+import Cards from "./Cards.astro";
+import Cites from "./Cites.astro";
+import FamilyCard from "./FamilyCard.astro";
+
+interface Props {
+  family: FamilyView;
+}
+
+const { family } = Astro.props;
+---
+<h3 class="fhead">Parents</h3>
+<div class="frow">{family.parents.map((slot) => (
+  <div class="fslot"><span class="frole">{slot.role}</span>{slot.parent === null
+    ? <span class="fcard fcard-unknown">Not known</span>
+    : <><FamilyCard card={slot.parent.card} /><a class={`label label-${slot.parent.label}`} href="../about.html">{slot.parent.label}</a></>}</div>
+))}</div>
+{family.siblings.length > 0 && <><h3 class="fhead">Brothers and sisters</h3>
+<Cards cards={family.siblings} /></>}
+{family.marriages.map((m) => (
+  <>
+    <h3 class="fhead">Spouse and children</h3>
+    <div class="fchips fchips-one"><FamilyCard card={m.spouse} /></div>
+    {(m.married !== null || m.familyRecords !== null) && (
+      <p class="fnote">{m.married !== null && <>Married {m.married.text}<Cites cites={m.married.cites} /></>}{m.familyRecords !== null && <>{m.married !== null && ". "}Family records: <Cites cites={{ kind: "refs", numbers: m.familyRecords }} /></>}.</p>
+    )}
+    {m.children.length === 0
+      ? <p class="frole">No children recorded</p>
+      : <><p class="frole">Children</p>
+<Cards cards={m.children} /></>}
+  </>
+))}

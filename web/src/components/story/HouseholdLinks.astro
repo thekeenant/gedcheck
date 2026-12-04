@@ -1,0 +1,13 @@
+---
+// The households a person grew up in and made, under the infobox.
+import type { HouseholdLink } from "../../types/generated/HouseholdLink.ts";
+
+interface Props {
+  links: HouseholdLink[];
+}
+
+const { links } = Astro.props;
+---
+{links.length > 0 && (
+  <p class="households">{links.map((l, i) => <>{i > 0 && " · "}{l.word}: <a href={l.file}>{l.title}</a></>)}</p>
+)}

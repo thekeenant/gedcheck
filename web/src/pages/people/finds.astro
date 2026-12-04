@@ -1,0 +1,10 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import FindCards from "../../components/home/FindCards.astro";
+import { data } from "../../lib/data.ts";
+---
+<Layout path="people/finds.html" title="Latest finds" description="What the research has turned up lately: pictures, war records and events.">
+<h1>Latest finds</h1>
+<p class="hatnote">What the research has turned up, newest first.</p>
+<FindCards cards={data.home.finds} root="../" />
+</Layout>

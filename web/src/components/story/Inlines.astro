@@ -1,0 +1,22 @@
+---
+// A paragraph's runs: text, emphasis (which may hold links and marks), links and reference marks.
+import type { Inline } from "../../types/generated/Inline.ts";
+
+interface Props {
+  inlines: Inline[];
+}
+
+const { inlines } = Astro.props;
+---
+{inlines.map((run) => {
+  switch (run.kind) {
+    case "text":
+      return run.text;
+    case "emphasis":
+      return <i><Astro.self inlines={run.children} /></i>;
+    case "link":
+      return <a href={run.href}>{run.label}</a>;
+    case "cite":
+      return <sup class="ref"><a href={`#ref-${run.number}`}>[{run.number}]</a></sup>;
+  }
+})}

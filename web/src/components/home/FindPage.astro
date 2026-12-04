@@ -1,0 +1,21 @@
+---
+// A find's own page: its text, picture, whom it is about and the records it rests on.
+import type { FindPage } from "../../types/generated/FindPage.ts";
+import PersonLink from "../PersonLink.astro";
+
+interface Props {
+  page: FindPage;
+}
+
+const { page } = Astro.props;
+---
+<p class="crumb"><a href="finds.html">Latest finds</a></p>
+<h1>{page.headline}{page.unlinked && <> <span class="unlinked-tag">not linked</span></>}</h1>
+<p class="hatnote">{page.date}</p>
+{page.picture !== null && <figure class="find-picture"><a href={page.picture.href}><img src={`../${page.picture.src}`} alt=""></a><figcaption>{page.picture.title}. <a href={page.picture.href}>See the record and its transcription</a></figcaption></figure>}
+<p>{page.text}</p>
+<p>About: {page.about.kind === "person" ? <PersonLink link={page.about.link} /> : <a href={page.about.href}>{page.about.text}</a>}</p>
+<h2>The records</h2>
+<ul class="source-list">
+{page.records.map((r) => <li><a href={r.file}>{r.title}</a></li>)}
+</ul>

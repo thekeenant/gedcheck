@@ -1,0 +1,22 @@
+{
+  "name": "gedcheck-web",
+  "private": true,
+  "type": "module",
+  "description": "The family-history site, built with Astro from the site-data.json that `gedcheck export` writes.",
+  "license": "MIT OR Apache-2.0",
+  "scripts": {
+    "build": "node scripts/build-assets.ts && astro build",
+    "build:assets": "node scripts/build-assets.ts",
+    "check": "astro check && tsc --noEmit && node scripts/build-assets.ts --check",
+    "dev": "astro dev"
+  },
+  "dependencies": {
+    "astro": "7.4.13",
+    "maplibre-gl": "5.6.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/node": "22.19.1",
+    "typescript": "6.0.3"
+  }
+}

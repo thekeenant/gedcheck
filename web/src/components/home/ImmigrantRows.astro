@@ -1,0 +1,14 @@
+---
+// Table rows for a region page: ancestors on its lines born outside it who died in it.
+import type { ImmigrantRow } from "../../types/generated/ImmigrantRow.ts";
+import PersonLink from "../PersonLink.astro";
+
+interface Props {
+  rows: readonly ImmigrantRow[];
+}
+
+const { rows } = Astro.props;
+---
+{rows.map((r) => (
+<tr><td>{r.lines}</td><td><PersonLink link={r.person} dir="people/" /></td><td>{r.born}</td><td>{r.bornAt}</td><td>{r.died}</td><td>{r.diedAt}</td><td><span class={`label label-${r.label}`}>{r.label}</span></td></tr>
+))}

@@ -1,0 +1,12 @@
+---
+// One place in the Places list: its name, how much happened there and inside it, a button to
+// show it on the map, who was there, and the places within it.
+import type { PlaceNode } from "../../types/generated/PlaceNode.ts";
+
+interface Props {
+  node: PlaceNode;
+}
+
+const { node } = Astro.props;
+---
+<details class="place" id={node.id}><summary><span class="place-name">{node.name}</span> <span class="place-count">{node.count}</span>{node.mapped && <> <button type="button" class="maplink" data-place={node.id}>map</button></>}</summary>{"\n"}{node.entriesHtml.length > 0 && <><ul class="place-people">{"\n"}{node.entriesHtml.map((e) => <><Fragment set:html={e} />{"\n"}</>)}</ul>{"\n"}</>}{node.children.map((c) => <Astro.self node={c} />)}</details>{"\n"}

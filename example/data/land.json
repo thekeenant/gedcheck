@@ -1,0 +1,30 @@
+{
+  "parcels": [
+    {
+      "id": "example-township-12",
+      "family": "Johan Example",
+      "who": "Johan Example",
+      "from": 1895,
+      "to": 1934,
+      "how": "Bought, as the plat book of 1895 shows",
+      "source": "@SR6@",
+      "label": "proven",
+      "legal": ["Example Township, section 12, the east half of the northeast quarter"],
+      "fill": [[[[-82.905, 40.300], [-82.902, 40.300], [-82.902, 40.302], [-82.905, 40.302], [-82.905, 40.300]]]],
+      "line": [[[-82.905, 40.300], [-82.902, 40.300], [-82.902, 40.302], [-82.905, 40.302], [-82.905, 40.300]]]
+    }
+  ],
+  "plats": [
+    {
+      "source": "@SR6@",
+      "image": "records/exampleton-plat-1895/plat.png",
+      "year": 1895,
+      "to": 1934,
+      "township": "Example Township",
+      "corners": [[-82.910, 40.306], [-82.896, 40.306], [-82.896, 40.296], [-82.910, 40.296]],
+      "blank": [],
+      "colour": true
+    }
+  ],
+  "sites": []
+}

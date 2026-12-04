@@ -1,0 +1,8 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import StoriesIndex from "../../components/story/StoriesIndex.astro";
+import { data } from "../../lib/data.ts";
+---
+<Layout path="people/stories.html" title="Stories" description="Each family's life, chapter by chapter, from the records.">
+  <StoriesIndex entries={data.stories} />
+</Layout>

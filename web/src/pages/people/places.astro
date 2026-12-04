@@ -1,0 +1,8 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import PlacesPage from "../../components/places/PlacesPage.astro";
+import { data } from "../../lib/data.ts";
+---
+<Layout path="people/places.html" title="Places" description="Where the families were born, lived, owned land and were buried, on a map and as a list.">
+  <PlacesPage page={data.places} />
+</Layout>

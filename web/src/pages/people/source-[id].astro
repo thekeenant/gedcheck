@@ -1,0 +1,16 @@
+---
+// One page per source of evidence, at people/source-<id>.html.
+import type { GetStaticPaths } from "astro";
+import Layout from "../../layouts/Layout.astro";
+import SourcePageView from "../../components/SourcePage.astro";
+import { data } from "../../lib/data.ts";
+import type { SourcePage } from "../../types/generated/SourcePage.ts";
+
+export const getStaticPaths = (() =>
+  data.sources.map((page) => ({ params: { id: page.id }, props: { page } }))) satisfies GetStaticPaths;
+
+const { page }: { page: SourcePage } = Astro.props;
+---
+<Layout path={`people/${page.file}`} title={page.title} description="A source: the record, its images and who it names.">
+  <SourcePageView page={page} />
+</Layout>

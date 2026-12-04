@@ -1,0 +1,18 @@
+---
+// The page's numbered references: each source, linked to its page, with the citation's details.
+import type { Reference } from "../types/generated/Reference.ts";
+
+interface Props {
+  references: Reference[];
+}
+
+const { references } = Astro.props;
+const isUrl = (text: string): boolean => text.startsWith("http://") || text.startsWith("https://");
+---
+<ol class="references">
+{references.map((r) => (
+  <li id={`ref-${r.number}`}>{r.sourcePage !== null
+    ? <a href={r.sourcePage}>{r.title}</a>
+    : isUrl(r.title) ? <a href={r.title}>{r.title}</a> : r.title}{r.publicationHtml !== "" && <>. <Fragment set:html={r.publicationHtml} /></>}{r.page !== "" && <>, {r.page}</>}.{r.recordText !== "" && <> Record: “{r.recordText.split("\n").map((line, i) => <>{i > 0 && <br>}{line}</>)}”</>}{!r.checked && <> <i>Not yet checked against the record.</i></>}</li>
+))}
+</ol>

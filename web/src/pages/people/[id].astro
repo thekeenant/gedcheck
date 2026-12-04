@@ -1,0 +1,23 @@
+---
+// One page per person: the full page for the dead, name and links for the living family.
+import type { GetStaticPaths } from "astro";
+import Layout from "../../layouts/Layout.astro";
+import LivingPersonPage from "../../components/LivingPersonPage.astro";
+import PersonPage from "../../components/PersonPage.astro";
+import { data } from "../../lib/data.ts";
+import type { LivingPage } from "../../types/generated/LivingPage.ts";
+import type { PersonPage as Person } from "../../types/generated/PersonPage.ts";
+
+type Props = { kind: "dead"; page: Person } | { kind: "living"; page: LivingPage };
+
+export const getStaticPaths = (() => [
+  ...data.people.map((page) => ({ params: { id: page.id }, props: { kind: "dead" as const, page } })),
+  ...data.living.map((page) => ({ params: { id: page.id }, props: { kind: "living" as const, page } })),
+]) satisfies GetStaticPaths;
+
+const props: Props = Astro.props;
+const path = `people/${props.page.file}`;
+---
+{props.kind === "dead"
+  ? <Layout path={path} title={props.page.headTitle} description={props.page.description}><PersonPage page={props.page} /></Layout>
+  : <Layout path={path} title={props.page.name} description={`${props.page.name}: family.`} noindex><LivingPersonPage page={props.page} /></Layout>}
