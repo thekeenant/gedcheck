@@ -441,7 +441,12 @@ function start(): void {
       if (pic === null) continue;
       const adult = Math.min(p.from + 30, (p.from + p.to) / 2);
       const ax = sx(p.x);
-      const ay = Math.min(Math.max(sy(yOfYear(adult)), sy(p.top) + face[1] / 2), sy(p.bottom) - face[1] / 2);
+      // Level with the adult years, but kept on the part of the bar in view, so a close zoom
+      // on one life still shows its picture.
+      const lo = Math.max(sy(p.top), r.y) + face[1] / 2;
+      const hi = Math.min(sy(p.bottom), r.y + r.h) - face[1] / 2;
+      if (sx(p.x) < r.x - 4 || sx(p.x) > W + 4 || Math.min(sy(p.bottom), r.y + r.h) < Math.max(sy(p.top), r.y)) continue;
+      const ay = hi < lo ? (Math.max(sy(p.top), r.y) + Math.min(sy(p.bottom), r.y + r.h)) / 2 : Math.min(Math.max(sy(yOfYear(adult)), lo), hi);
       const own = bars[visible.indexOf(p)] ?? null;
       const at = place(ax, ay, face[0], face[1], own);
       if (at === null) continue;
