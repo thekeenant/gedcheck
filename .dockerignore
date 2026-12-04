@@ -1,0 +1,8 @@
+target
+target-clean
+web/node_modules
+web/dist
+web/.astro
+.git
+.github
+**/.DS_Store

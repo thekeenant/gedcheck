@@ -9,7 +9,21 @@ It is built for careful research. Every link from a child to a parent says how w
 proven, every fact on the site is cited to a record, and nothing about a living person is
 published.
 
+## Run it with Docker (nothing else to install)
+
+```sh
+git clone https://github.com/thekeenant/gedcheck
+cd gedcheck
+docker build -t gedcheck .
+docker run --rm -p 8080:8080 -v "$PWD/example:/family:ro" gedcheck
+```
+
+Open <http://localhost:8080/> for the example family's website. Point the `-v` at your own
+family repository to build and serve that instead. [docs/DOCKER.md](docs/DOCKER.md) has the
+other commands (build to a folder, validate the tree).
+
 ## Install
+
 
 You need:
 

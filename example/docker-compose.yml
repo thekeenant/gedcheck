@@ -1,0 +1,11 @@
+# Build and serve this family's website with Docker: `docker compose up --build`, then open
+# http://localhost:8080/. In a family repository, gedcheck is the tools/ submodule, so the
+# build context there is ./tools; here, inside gedcheck itself, it is the parent folder.
+services:
+  site:
+    build: ..
+    image: gedcheck
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/family:ro
