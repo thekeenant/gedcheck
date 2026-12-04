@@ -722,3 +722,22 @@ fn a_portrait_note_gives_a_box_per_person_in_a_group_and_refuses_unknown_keys() 
         serde_json::from_str::<view::lifelines::PortraitNote>(r#"{"kind":"face","box":[0,0,1,1]}"#);
     expect_that!(bad.is_err(), eq(true));
 }
+
+#[gtest]
+fn lifelines_carry_residences_and_what_a_land_record_says() {
+    let tree = TREE.replace(
+        "0 @I2@ INDI\n1 NAME Hans Olsen /Fjeld/\n",
+        "0 @I2@ INDI\n1 NAME Hans Olsen /Fjeld/\n1 RESI\n2 DATE 1870\n2 PLAC Lesja\n1 PROP 160 acres\n2 DATE 1872\n2 PLAC Lesja\n",
+    );
+    let data = export_of(&tree, &BTreeMap::new()).unwrap();
+    let hans = data.lifelines.people.iter().find(|p| p.id == "I2").unwrap();
+    expect_that!(hans.homes.len(), eq(1));
+    expect_that!(hans.homes[0].year, eq(1870));
+    expect_that!(hans.homes[0].place.text, eq("Lesja"));
+    let land = hans
+        .moments
+        .iter()
+        .find(|m| m.kind == view::lifelines::MomentKind::Land)
+        .unwrap();
+    expect_that!(land.what.as_deref(), some(eq("160 acres")));
+}

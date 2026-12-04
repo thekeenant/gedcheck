@@ -4,7 +4,11 @@ import type { Picture } from "./Picture";
 /**
  * An era or an event. An event usually has `to` equal to `from`.
  */
-export type Era = { from: number, to: number, title: string, note: string, 
+export type Era = { from: number, to: number, title: string, 
+/**
+ * A word or two for the timeline of eras, when the title is too long for it.
+ */
+short: string, note: string, 
 /**
  * Countries, regions or places it touched, matched against the ancestors' places. Empty:
  * everywhere.

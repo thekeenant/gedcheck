@@ -71,7 +71,7 @@ refused.
 ```json
 {
   "eras": [
-    { "from": 1861, "to": 1865, "title": "American Civil War",
+    { "from": 1861, "to": 1865, "title": "American Civil War", "short": "Civil War",
       "note": "One sentence for the list of what was happening.",
       "places": ["United States"],
       "sources": ["Title of the work the dates come from, URL"] }
@@ -89,15 +89,23 @@ refused.
 }
 ```
 
-- An era is a faint tint over the ancestors it reached: alive while it lasted and living in one of
-  its `places` (a country, region or place name, matched against their birth, death and voyage
-  places). An era that reached nobody is left out, so a short list of large eras is enough. On the
+- An era is a faint tint over the ancestors it reached, titled in pale capitals: alive while it
+  lasted and living in one of its `places`. A country counts for their whole life; a town, county
+  or region counts when the records place them there near those years (a residence or census
+  within ten years, a birth up to fifteen years before, a death up to twenty-five years after), so
+  a local event reaches only the people who were there. The list of what was happening names
+  them: "Ole and Kari Example were in Examplevik then".
+- `short` is a word or two for the timeline of eras along the edge; without it the title is used. An era that reached nobody is left out, so a short list of large eras is enough. On the
   page it is listed beside the chart while its years are in view; a poster titles it in the left
   margin.
 - An event is marked on each bar it reached, listed with the eras on the page, and titled in a
   poster's right margin.
 - Eras and events take no pictures: the chart shows only the family's own. (`image` and
   `candidates` are accepted on them and not drawn.)
+- Land (`PROP`) and military service on a bar show as a field and a star, with what the record
+  says (the `PROP` line itself, such as `1 PROP 160 acres`) beside them from People level.
+- Surname lines, where a name passes from father to child for three generations or eight people,
+  are labelled across the chart and in a header along its top.
 - `family` adds a place or thing tied to one ancestor by the research: the farm, the church named
   in their record, their store, their unit. `source` says where the tie comes from. It is drawn
   beside the ancestor's bar in its `year` with its `image`; one with `"image": null` is a choice

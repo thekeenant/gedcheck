@@ -75,15 +75,47 @@ export interface WebPlace {
   picture: { file: string; credit: string; link: string; title: string };
 }
 
+/** Land or service on a bar, with what the record says. */
+export interface WebMoment {
+  key: string;
+  person: string;
+  kind: "land" | "military";
+  year: number;
+  x: number;
+  y: number;
+  /** "Farm bought from a neighbour for $900", or empty. */
+  what: string;
+  note: string;
+  place: string;
+  source: string;
+}
+
+/** A surname line, for its label and header. */
+export interface WebLine {
+  key: string;
+  surname: string;
+  people: string[];
+  x0: number;
+  x1: number;
+  from: number;
+  to: number;
+  generations: number;
+}
+
 export interface WebEra {
   key: string;
   kind: "era" | "event";
   from: number;
   to: number;
+  /** An era's band across the chart, in drawing units (0 for an event). */
+  x0: number;
+  x1: number;
   title: string;
+  /** A word or two for the timeline of eras; empty: use the title. */
+  short: string;
   note: string;
-  /** The people it reached: alive then, in one of its places. */
-  people: string[];
+  /** The people it reached, alive then in one of its places, and where they were. */
+  people: { id: string; place: string }[];
 }
 
 export interface WebData {
@@ -100,6 +132,8 @@ export interface WebData {
   people: WebPerson[];
   voyages: WebVoyage[];
   places: WebPlace[];
+  moments: WebMoment[];
+  lines: WebLine[];
   eras: WebEra[];
   /** Country colour slots, for the key. */
   countries: { slot: number; label: string }[];

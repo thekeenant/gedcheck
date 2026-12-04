@@ -13,7 +13,8 @@ import type { Lifelines } from "../../types/generated/Lifelines.ts";
 import type { Moment } from "../../types/generated/Moment.ts";
 import type { Picture } from "../../types/generated/Picture.ts";
 import { layout, type Layout, type Placed } from "./layout.ts";
-import type { Again, WebData, WebEra, WebPerson, WebPlace, WebPortrait, WebVoyage } from "./web.ts";
+import { familyLines, surname } from "./lines.ts";
+import type { Again, WebData, WebEra, WebMoment, WebPerson, WebPlace, WebPortrait, WebVoyage } from "./web.ts";
 
 export type Level = 1 | 2 | 3;
 
@@ -73,10 +74,6 @@ function years(p: Placed): string {
   return `${yearText(p.person.born)}–${p.person.died === null ? "" : yearText(p.person.died)}`;
 }
 
-function surname(name: string): string {
-  const words = name.replace(/\(.*?\)/g, "").trim().split(/\s+/);
-  return words[words.length - 1] ?? name;
-}
 
 /** The country a person was living in during `year`. */
 function countryAt(p: Placed, year: number): string {
@@ -84,20 +81,33 @@ function countryAt(p: Placed, year: number): string {
   return later !== undefined && year >= later.year ? later.country : p.homes.first;
 }
 
-/** Whether an era or event reached this person: alive then, in one of its places. */
-export function reached(era: Era, p: Placed): boolean {
-  if (p.person.living && p.person.born === null) return false;
-  if (p.span.to < era.from || p.span.from > era.to) return false;
-  if (era.places.length === 0) return true;
-  const tokens = [countryAt(p, era.from), countryAt(p, era.to)];
-  for (const e of [p.person.born, p.person.died]) {
-    if (e?.place) tokens.push(e.place.text, e.place.region ?? "");
+/** Where an era or event reached this person, or null: alive then, and in one of its places.
+ * A country counts for the whole life; a town or county counts when the records place them
+ * there near those years (a residence or census within ten years, a birth up to fifteen years
+ * before, a death up to twenty-five years after). */
+export function reached(era: Era, p: Placed): string | null {
+  if (p.person.living && p.person.born === null) return null;
+  if (p.span.to < era.from || p.span.from > era.to) return null;
+  const home = countryAt(p, era.from);
+  if (era.places.length === 0) return home;
+  const near: { text: string; label: string }[] = [
+    { text: countryAt(p, era.from), label: countryAt(p, era.from) },
+    { text: countryAt(p, era.to), label: countryAt(p, era.to) },
+  ];
+  const town = (text: string): string => text.split(",")[0]?.trim() ?? text;
+  for (const h of p.person.homes) {
+    if (h.year >= era.from - 10 && h.year <= era.to + 10) near.push({ text: `${h.place.text}, ${h.place.region ?? ""}`, label: town(h.place.text) });
   }
-  const lower = tokens.filter((t) => t !== "").map((t) => t.toLowerCase());
-  return era.places.some((want) => {
+  const born = p.person.born;
+  if (born?.place && born.low >= era.from - 15 && born.low <= era.to) near.push({ text: `${born.place.text}, ${born.place.region ?? ""}`, label: town(born.place.text) });
+  const died = p.person.died;
+  if (died?.place && died.low >= era.from && died.low <= era.to + 25) near.push({ text: `${died.place.text}, ${died.place.region ?? ""}`, label: town(died.place.text) });
+  for (const want of era.places) {
     const w = want.toLowerCase();
-    return lower.some((t) => t === w || t.includes(w));
-  });
+    const hit = near.find((t) => t.text.toLowerCase() === w || t.text.toLowerCase().includes(w));
+    if (hit !== undefined) return hit.label;
+  }
+  return null;
 }
 
 /** Items in a side margin, pushed apart so none overlaps the one above. */
@@ -224,16 +234,22 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
   const right: Callout[] = [];
   const webEras: WebEra[] = [];
   (history?.eras ?? []).forEach((era, i) => {
-    const hit = lay.people.filter((p) => reached(era, p));
+    const where = lay.people.map((p) => [p, reached(era, p)] as const).filter((h): h is readonly [Placed, string] => h[1] !== null);
+    const hit = where.map(([p]) => p);
     if (hit.length === 0) return;
     const key = `e${i}`;
-    webEras.push({ key, kind: "era", from: era.from, to: era.to, title: era.title, note: era.note, people: hit.map((p) => p.person.id) });
+    webEras.push({ key, kind: "era", from: era.from, to: era.to, x0: 0, x1: 0, title: era.title, short: era.short, note: era.note, people: where.map(([p, place]) => ({ id: p.person.id, place })) });
     const x0 = G + Math.min(...hit.map((p) => p.column)) * W;
     const x1 = G + (Math.max(...hit.map((p) => p.column)) + 1) * W;
     const top = y(era.to + 1) ?? 0;
     const bottom = y(era.from) ?? 0;
     const h = Math.max(bottom - top, style.year * 2);
-    push(1, `<rect class="era lod-1" data-era="${key}" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(h)}"><title>${esc(`${era.title}, ${era.from}–${era.to}. ${era.note}`)}</title></rect>`);
+    push(1, `<rect class="era lod-1" data-era="${key}" x="${n(x0)}" y="${n(top)}" width="${n(x1 - x0)}" height="${n(h)}"><title>${esc(`${era.title}, ${era.from}–${era.to}. ${era.note}`)}</title></rect><path class="era-edge lod-1" data-era="${key}" d="M${n(x0)} ${n(top)} H${n(x1)} M${n(x0)} ${n(top + h)} H${n(x1)}"/>`);
+    const last = webEras[webEras.length - 1];
+    if (last !== undefined && last.key === key) {
+      last.x0 = x0;
+      last.x1 = x1;
+    }
     if (web) return;
     const textW = G * 0.8;
     const noteLines = era.note === "" || !show(3) ? 0 : 3;
@@ -275,6 +291,7 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
   // Bars, coloured by country; a voyage that changed the country is a ship mark on the bar.
   const markers: string[] = [];
   const people: WebPerson[] = [];
+  const webMoments: WebMoment[] = [];
   const voyagesByKey = new Map<string, { year: number; pic: Picture | undefined; ship: string | undefined; note: string | null; route: string; people: Placed[] }>();
   for (const p of lay.people) {
     const x = cx(p);
@@ -351,13 +368,16 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
       if (detail !== "") push(3, `<text class="detail lod-3" font-size="${n(style.detail)}" transform="translate(${n(tx)} ${n(ty + used)}) rotate(90)" dy="1.1em">${esc(detail)}</text>`);
     }
 
-    // Military service and land on the bar.
-    for (const m of p.person.moments) {
-      if (m.kind === "voyage") continue;
+    // Military service (a star) and land (a field) on the bar; the page writes what each was.
+    p.person.moments.forEach((m, mi) => {
+      if (m.kind === "voyage") return;
       const ym = y(m.year) ?? 0;
-      const shape = m.kind === "military" ? star(x, ym, bar * 1.3) : `<rect x="${n(x - bar)}" y="${n(ym - bar)}" width="${n(bar * 2)}" height="${n(bar * 2)}"/>`;
-      markers.push(`<g class="moment ${m.kind} lod-3" data-id="${esc(p.person.id)}" data-moment="${m.kind}" data-year="${m.year}"><title>${esc(`${p.person.name}: ${m.title}, ${m.year}${m.note === null ? "" : `. ${m.note}`}`)}</title>${shape}</g>`);
-    }
+      const key = `${p.person.id}-${mi}`;
+      const shape = m.kind === "military" ? star(x, ym, Math.min(bar * 1.5, 6)) : field(x, ym, Math.min(bar * 1.3, 5));
+      const what = m.what ?? m.title;
+      markers.push(`<g class="moment ${m.kind} lod-1" data-moment="${esc(key)}"><title>${esc(`${p.person.name}: ${what}, ${m.year}`)}</title>${shape}</g>`);
+      webMoments.push({ key, person: p.person.id, kind: m.kind, year: m.year, x, y: ym, what: m.what ?? "", note: m.note ?? "", place: m.place?.text ?? "", source: m.source ?? "" });
+    });
     // One voyage per person: an emigration and an arrival within a year are the same crossing.
     const crossings: Moment[][] = [];
     for (const m of p.person.moments.filter((q) => q.kind === "voyage")) {
@@ -382,7 +402,7 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
         v.people.push(p);
         if (v.route === "") v.route = route;
       }
-      push(1, `<g class="voyage-mark lod-1" data-voyage="${esc(key)}">${ship_(x, y(year) ?? 0, bar * 1.4)}</g>`);
+      push(1, `<g class="voyage-mark lod-1" data-voyage="${esc(key)}">${ship_(x, y(year) ?? 0, Math.min(bar * 1.4, 6))}</g>`);
     }
   }
 
@@ -448,15 +468,16 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
       push(1, `<g class="face lod-1"><path class="leader" d="${leader}"/><clipPath id="${id}"><rect x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" rx="${n(faceW * 0.08)}"/></clipPath><g clip-path="url(#${id})"><svg x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" viewBox="${n(box.x)} ${n(box.y)} ${n(box.w)} ${n(box.h)}" preserveAspectRatio="xMidYMid slice"><image href="${esc(pic.file)}" width="${pic.width}" height="${pic.height}"/></svg></g><rect class="frame" x="${n(at.x)}" y="${n(at.y)}" width="${n(faceW)}" height="${n(faceH)}" rx="${n(faceW * 0.08)}"/></g>`);
     }
   }
-  if (show(3)) out.push(...markers);
+  out.push(...markers);
 
   // Events from the history file: a tick on each bar they reached; a poster titles them on the
   // right, the page lists them with the eras.
   (history?.events ?? []).forEach((ev, i) => {
-    const hit = lay.people.filter((p) => reached(ev, p));
+    const where = lay.people.map((p) => [p, reached(ev, p)] as const).filter((h): h is readonly [Placed, string] => h[1] !== null);
+    const hit = where.map(([p]) => p);
     if (hit.length === 0) return;
     const key = `v${i}`;
-    webEras.push({ key, kind: "event", from: ev.from, to: ev.to, title: ev.title, note: ev.note, people: hit.map((p) => p.person.id) });
+    webEras.push({ key, kind: "event", from: ev.from, to: ev.to, x0: 0, x1: 0, title: ev.title, short: ev.short, note: ev.note, people: where.map(([p, place]) => ({ id: p.person.id, place })) });
     const ye = y(ev.from) ?? 0;
     for (const p of hit) push(3, `<line class="event-tick lod-3" data-era="${key}" x1="${n(cx(p) - bar)}" x2="${n(cx(p) + bar)}" y1="${n(ye)}" y2="${n(ye)}"/>`);
     if (web || !show(2)) return;
@@ -531,9 +552,14 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
   const defs = `<defs><linearGradient id="fade-down" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ll-bg, #fff)" stop-opacity="0.85"/><stop offset="1" stop-color="var(--ll-bg, #fff)" stop-opacity="0"/></linearGradient><linearGradient id="fade-up" x1="0" x2="0" y1="1" y2="0"><stop offset="0" stop-color="var(--ll-bg, #fff)" stop-opacity="0.85"/><stop offset="1" stop-color="var(--ll-bg, #fff)" stop-opacity="0"/></linearGradient></defs>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" ${attrs}>${defs}<g class="viewport">${out.join("\n")}</g></svg>`;
   const webData: WebData | null = web
-    ? { top: lay.top, bottom: lay.bottom, chartTop, yearUnit: style.year, column: W, width, height, root: data.root, people, voyages: webVoyages, places: webPlaces, eras: webEras.sort((a, b) => a.from - b.from), countries: legendOf(data, lay) }
+    ? { top: lay.top, bottom: lay.bottom, chartTop, yearUnit: style.year, column: W, width, height, root: data.root, people, voyages: webVoyages, places: webPlaces, moments: webMoments, lines: familyLines(lay, cx, W), eras: webEras.sort((a, b) => a.from - b.from), countries: legendOf(data, lay) }
     : null;
   return { svg, web: webData, width, height, layout: lay };
+}
+
+/** A small field: a square of furrows, centred on (x, y). */
+function field(x: number, y: number, r: number): string {
+  return `<rect x="${n(x - r)}" y="${n(y - r)}" width="${n(r * 2)}" height="${n(r * 2)}" rx="${n(r * 0.2)}"/><path class="furrow" d="M${n(x - r)} ${n(y - r / 3)} H${n(x + r)} M${n(x - r)} ${n(y + r / 3)} H${n(x + r)} M${n(x)} ${n(y - r)} V${n(y + r)}"/>`;
 }
 
 /** A small ship: hull and mast, centred on (x, y). */

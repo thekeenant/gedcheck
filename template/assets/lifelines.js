@@ -2783,6 +2783,8 @@
 		const rail = document.querySelector(".ll-rail");
 		const railList = rail?.querySelector("ol") ?? null;
 		const card = document.querySelector(".ll-card");
+		const under = frame.querySelector(".ll-under");
+		const heads = document.querySelector(".ll-heads");
 		const leaders = document.createElementNS("http://www.w3.org/2000/svg", "svg");
 		leaders.setAttribute("class", "ll-leaders");
 		const measure = document.createElement("canvas").getContext("2d");
@@ -2795,6 +2797,12 @@
 		let t = identity;
 		let focus = null;
 		let highlighted = null;
+		let lineOn = null;
+		let ax = 1;
+		let ay = 1;
+		let mode = "both";
+		const ASPECT = [.25, 8];
+		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 		/** Screen pixels per drawing unit at zoom 1: the drawing's width fitted to the frame's. */
 		const base = () => frame.clientWidth / data.width;
 		const phone = () => frame.clientWidth < 700;
@@ -2805,35 +2813,109 @@
 			const open = rail?.classList.contains("closed") === false;
 			if (phone()) return {
 				x: 40,
-				y: 44,
+				y: 84,
 				w: w - 40,
-				h: h - 44 - (open ? 118 : 40)
+				h: h - 84 - (open ? 132 : 40)
 			};
 			const left = 136 + (open ? 250 : 0);
 			return {
 				x: left,
-				y: 0,
+				y: 26,
 				w: w - left,
-				h
+				h: h - 26
 			};
 		};
-		const sx = (x) => t.k * base() * x + t.x;
-		const sy = (y) => t.k * base() * y + t.y;
-		const yearAt = (screenY) => data.top - ((screenY - t.y) / (t.k * base()) - data.chartTop) / data.yearUnit;
+		const sx = (x) => t.k * ax * base() * x + t.x;
+		const sy = (y) => t.k * ay * base() * y + t.y;
+		const dx = (screenX) => (screenX - t.x) / (t.k * ax * base());
+		const yearAt = (screenY) => data.top - ((screenY - t.y) / (t.k * ay * base()) - data.chartTop) / data.yearUnit;
 		const yOfYear = (year) => data.chartTop + (data.top - year) * data.yearUnit;
-		const behaviour = zoom_default().scaleExtent([.6, 400]).on("zoom", (event) => {
-			t = event.transform;
-			view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k})`);
+		const paint = () => {
+			view.setAttribute("transform", `translate(${t.x / base()} ${t.y / base()}) scale(${t.k * ax} ${t.k * ay})`);
 			schedule();
 			saveHashSoon();
+		};
+		const clampAspect = () => {
+			const ratio = Math.min(ASPECT[1], Math.max(ASPECT[0], ay / ax));
+			ay = ax * ratio;
+		};
+		/** Stretches one axis by `ratio` about a screen point. */
+		const stretch = (axis, ratio, px, py) => {
+			if (axis === "time") {
+				const before = ay;
+				ay *= ratio;
+				clampAspect();
+				const r = ay / before;
+				t = identity.translate(t.x, py - r * (py - t.y)).scale(t.k);
+			} else {
+				const before = ax;
+				ax *= ratio;
+				const ratioNow = ay / ax;
+				if (ratioNow < ASPECT[0] || ratioNow > ASPECT[1]) ax = ay / Math.min(ASPECT[1], Math.max(ASPECT[0], ratioNow));
+				const r = ax / before;
+				t = identity.translate(px - r * (px - t.x), t.y).scale(t.k);
+			}
+			select_default(frame).property("__zoom", t);
+			paint();
+		};
+		const behaviour = zoom_default().scaleExtent([.6, 400]).filter((e) => {
+			if (e instanceof WheelEvent && (e.shiftKey || e.altKey)) return false;
+			return (!(e instanceof MouseEvent) || e.button === 0) && !(e instanceof MouseEvent && e.ctrlKey && e.type !== "wheel");
+		}).on("zoom", (event) => {
+			const next = event.transform;
+			if (mode !== "both" && event.sourceEvent !== null && next.k !== t.k) {
+				const ratio = next.k / t.k;
+				const px = (next.x - ratio * t.x) / (1 - ratio);
+				const py = (next.y - ratio * t.y) / (1 - ratio);
+				stretch(mode, ratio, px, py);
+				return;
+			}
+			t = next;
+			paint();
 		});
 		const selection = select_default(frame);
 		selection.call(behaviour).on("dblclick.zoom", null);
+		frame.addEventListener("wheel", (e) => {
+			if (!e.shiftKey && !e.altKey) return;
+			e.preventDefault();
+			const box = frame.getBoundingClientRect();
+			const delta = e.deltaY === 0 ? e.deltaX : e.deltaY;
+			stretch(e.shiftKey ? "time" : "width", 2 ** (-delta * .002), e.clientX - box.left, e.clientY - box.top);
+		}, { passive: false });
+		/** Moves the view to `target`, gliding over 600 ms unless motion is reduced. */
+		let flight = 0;
+		const glide = (target, toAx = ax, toAy = ay, then) => {
+			cancelAnimationFrame(flight);
+			if (reduced) {
+				ax = toAx;
+				ay = toAy;
+				selection.call(behaviour.transform, target);
+				then?.();
+				return;
+			}
+			const from = t;
+			const [ax0, ay0] = [ax, ay];
+			const start = performance.now();
+			const ease = (u) => u < .5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
+			const step = (now) => {
+				const u = ease(Math.min(1, (now - start) / 600));
+				const k = from.k * (target.k / from.k) ** u;
+				ax = ax0 * (toAx / ax0) ** u;
+				ay = ay0 * (toAy / ay0) ** u;
+				selection.call(behaviour.transform, identity.translate(from.x + (target.x - from.x) * u, from.y + (target.y - from.y) * u).scale(k));
+				if (u < 1) flight = requestAnimationFrame(step);
+				else then?.();
+			};
+			flight = requestAnimationFrame(step);
+		};
 		/** Moves the view so drawing point (x, y) is at the middle of the free part, at zoom k. */
-		const centre = (x, y, k) => {
+		const centred = (x, y, k, kx = ax, ky = ay) => {
 			const r = inset();
 			const b = base();
-			selection.call(behaviour.transform, identity.translate(r.x + r.w / 2 - k * b * x, r.y + r.h / 2 - k * b * y).scale(k));
+			return identity.translate(r.x + r.w / 2 - k * kx * b * x, r.y + r.h / 2 - k * ky * b * y).scale(k);
+		};
+		const centre = (x, y, k) => {
+			selection.call(behaviour.transform, centred(x, y, k));
 		};
 		/** The first view: the root at the top centre, from today down to the great-grandparents'
 		* births. The parents and grandparents are named in the rows above the chart even when
@@ -2845,11 +2927,15 @@
 			const r = inset();
 			const k = Math.max(.6, Math.min((r.h - HEADER - 8) / (base() * (lowest + 10 - data.chartTop)), 400));
 			const centreX = byId.get(data.root)?.x ?? data.width / 2;
+			ax = 1;
+			ay = 1;
 			selection.call(behaviour.transform, identity.translate(r.x + r.w / 2 - k * base() * centreX, r.y + HEADER + 6 - k * base() * data.chartTop).scale(k));
 		};
 		const fit = () => {
 			const r = inset();
 			const k = Math.min(r.w / (base() * data.width), r.h / (base() * data.height));
+			ax = 1;
+			ay = 1;
 			selection.call(behaviour.transform, identity.translate(r.x, r.y).scale(k));
 		};
 		let hashTimer = 0;
@@ -2858,12 +2944,14 @@
 			hashTimer = window.setTimeout(() => {
 				const r = inset();
 				const parts = [
-					`x=${((r.x + r.w / 2 - t.x) / (t.k * base()) / data.width).toFixed(4)}`,
+					`x=${(dx(r.x + r.w / 2) / data.width).toFixed(4)}`,
 					`y=${Math.round(yearAt(r.y + r.h / 2))}`,
 					`z=${t.k.toFixed(2)}`,
 					`lod=${LEVEL_NAMES[chosen]}`
 				];
+				if (ax !== 1 || ay !== 1) parts.push(`sx=${ax.toFixed(2)}`, `sy=${ay.toFixed(2)}`);
 				if (focus !== null) parts.push(`p=${encodeURIComponent(focus)}`);
+				if (highlighted !== null) parts.push(`e=${highlighted}`);
 				const hash = `#${parts.join("&")}`;
 				if (location.hash !== hash) history.replaceState(null, "", hash);
 			}, 300);
@@ -2878,6 +2966,11 @@
 			const level = Object.entries(LEVEL_NAMES).find(([, name]) => name === lod)?.[0] ?? "";
 			if (isLevel(Number(level))) chosen = Number(level);
 			const z = num("z", .6, 400);
+			ax = num("sx", .05, 20) ?? 1;
+			ay = num("sy", .05, 20) ?? 1;
+			clampAspect();
+			const e = params.get("e");
+			if (e !== null && data.eras.some((q) => q.key === e)) setHighlight(e, false);
 			const p = params.get("p");
 			const person = p === null ? void 0 : byId.get(p);
 			if (person !== void 0) {
@@ -2896,7 +2989,7 @@
 			if (pending === 0) pending = requestAnimationFrame(render);
 		};
 		const level = () => {
-			const col = data.column * base() * t.k;
+			const col = data.column * base() * t.k * ax;
 			return Math.max(chosen, col >= 34 ? 3 : col >= 8 ? 2 : 1);
 		};
 		const portraitImg = (p, w, h) => {
@@ -2982,11 +3075,16 @@
 				const words = p.name.replace(/\s*\(.*?\)\s*/g, " ").trim().split(/\s+/);
 				const short = words.length > 2 ? `${words[0] ?? ""} ${words[words.length - 1] ?? ""}` : p.name;
 				const detail = lv >= 3 ? p.detail : "";
-				for (const name of p.name === short ? [p.name] : [p.name, short]) {
-					const yearsW = p.years === "" ? 0 : width(` ${p.years}`, 12, 500);
+				const tries = [
+					[p.name, p.years],
+					[short, p.years],
+					[short, ""]
+				];
+				for (const [name, yrs] of p.name === short ? tries.filter((_, i) => i !== 1) : tries) {
+					const yearsW = yrs === "" ? 0 : width(` ${yrs}`, 12, 500);
 					const w = width(name, NAME_PX, 600) + yearsW + 4;
 					const withDetail = detail === "" ? 0 : Math.min(width(detail, DETAIL_PX, 500), 420);
-					const x = bx + 7 + Math.max(w, withDetail) <= W - 4 ? bx + 7 : bx - 7 - w;
+					const x = bx + 7 + Math.max(w, withDetail) <= W - 4 ? bx + 7 : bx - 7 - w >= r.x ? bx - 7 - w : yrs === "" ? Math.max(r.x, W - 4 - w) : -1;
 					if (x < r.x) continue;
 					for (let yy = top; yy < Math.max(top + 1, last); yy += 17) {
 						const rect = {
@@ -3007,12 +3105,12 @@
 						div.style.transform = `translate(${x}px, ${yy}px)`;
 						div.dataset["id"] = p.id;
 						div.append(el("span", "n", name));
-						if (p.years !== "") div.append(el("span", "y", ` ${p.years}`));
+						if (yrs !== "") div.append(el("span", "y", ` ${yrs}`));
 						if (ok && detail !== "") {
 							div.append(el("span", "d", detail));
 							taken.push(rect);
 						} else taken.push(nameOnly);
-						if (name !== p.name) div.title = p.name;
+						if (name !== p.name || yrs !== p.years) div.title = p.years === "" ? p.name : `${p.name}, ${p.years}`;
 						parts.push(div);
 						return;
 					}
@@ -3058,7 +3156,12 @@
 					row += Math.max(1, rows.length) * 17;
 				}
 			} else for (const p of visible.filter((q) => q.gen <= 2).sort((a, b) => a.gen - b.gen)) nameOf(p);
-			const face = lv === 1 ? FACE_SMALL : FACE_LARGE;
+			const colPx = data.column * base() * t.k * ax;
+			const yearPx = data.yearUnit * base() * t.k * ay;
+			const maxW = Math.min(240, Math.min(W, H) * .6 * .75);
+			const grow = (min, room) => Math.round(Math.min(maxW, Math.max(min, room)));
+			const faceW = grow(lv === 1 ? FACE_SMALL[0] : FACE_LARGE[0], Math.min(colPx * 4, yearPx * 30 * .75));
+			const face = [faceW, Math.round(faceW * 4 / 3)];
 			let faces = 0;
 			for (const p of [...visible].filter((q) => q.portrait !== null).sort((a, b) => a.gen - b.gen)) {
 				if (lv === 1 && faces >= 12) break;
@@ -3093,7 +3196,8 @@
 				const title = `Sailed ${v.year}${v.ship === "" ? "" : ` · ${v.ship.replace(/^SS /, "")}`}`;
 				const sub = lv >= 3 && v.route !== "" ? v.route : "";
 				const textW = Math.max(width(title, 12, 600), width(sub, DETAIL_PX, 500)) + 8;
-				const pic = v.picture !== null && (lv >= 2 || faces < 12) ? SHIP : null;
+				const shipW = grow(SHIP[0], colPx * 3.5);
+				const pic = v.picture !== null && (lv >= 2 || faces < 12) ? [shipW, Math.round(shipW * (SHIP[1] / SHIP[0]))] : null;
 				if (pic === null && lv < 2) continue;
 				const at = place(ax, ay, Math.max(pic?.[0] ?? 0, textW), (pic?.[1] ?? 0) + 18 + (sub === "" ? 0 : 15), null);
 				if (at === null) continue;
@@ -3125,7 +3229,9 @@
 				const ay = sy(f.y);
 				if (ax < r.x || ax > W || ay < r.y || ay > r.y + r.h) continue;
 				const title = f.title;
-				const at = place(ax, ay, Math.max(PLACE[0], Math.min(width(title, 12, 600) + 6, 150)), PLACE[1] + 18, null);
+				const pw = grow(PLACE[0], colPx * 3.5);
+				const ph = Math.round(pw * (PLACE[1] / PLACE[0]));
+				const at = place(ax, ay, Math.max(pw, Math.min(width(title, 12, 600) + 6, 150)), ph + 18, null);
 				if (at === null) continue;
 				taken.push({
 					x: at.x - 3,
@@ -3140,14 +3246,60 @@
 				const img = el("img", "");
 				img.src = f.picture.file;
 				img.alt = f.picture.title;
-				img.style.width = `${PLACE[0]}px`;
-				img.style.height = `${PLACE[1]}px`;
+				img.style.width = `${pw}px`;
+				img.style.height = `${ph}px`;
 				div.append(img, el("span", "ll-ship-title", title));
 				parts.push(div);
-				lines.push(`<path d="M${ax} ${ay} L${at.x < ax ? at.x + Math.min(at.w, PLACE[0]) : at.x} ${at.y + PLACE[1] / 2}"/>`);
+				lines.push(`<path d="M${ax} ${ay} L${at.x < ax ? at.x + Math.min(at.w, pw) : at.x} ${at.y + ph / 2}"/>`);
+			}
+			if (lv >= 2) for (const m of data.moments) {
+				const ax0 = sx(m.x);
+				const ay0 = sy(m.y);
+				if (ax0 < r.x || ax0 > W || ay0 < r.y || ay0 > r.y + r.h) continue;
+				const words = m.what === "" ? m.kind === "land" ? "Land" : "Military service" : m.what;
+				const text = `${words.length > 44 ? `${words.slice(0, 42).trimEnd()}…` : words}, ${m.year}`;
+				const w = width(text, 11.5, 500) + 6;
+				const at = {
+					x: ax0 + 9,
+					y: ay0 - 8,
+					w,
+					h: 16
+				};
+				if (at.x + w > W || taken.some((q) => hits(q, at))) continue;
+				taken.push(at);
+				const div = el("button", "ll-moment", text);
+				div.type = "button";
+				div.dataset["moment"] = m.key;
+				div.title = words;
+				div.style.transform = `translate(${at.x}px, ${at.y}px)`;
+				parts.push(div);
+			}
+			const marked = highlighted === null ? void 0 : data.eras.find((q) => q.key === highlighted);
+			if (marked !== void 0 && marked.to - marked.from <= 1) {
+				const ids = new Set(marked.people.map((q) => q.id));
+				const xs = visible.filter((p) => ids.has(p.id)).map((p) => sx(p.x));
+				const yy = sy(yOfYear(marked.from + .5));
+				if (xs.length > 0 && yy > r.y && yy < r.y + r.h) {
+					const x0 = Math.max(r.x, Math.min(...xs) - 12);
+					const x1 = Math.min(W, Math.max(...xs) + 12);
+					lines.push(`<path class="marker" d="M${x0} ${yy} H${x1}"/>`);
+					const label = `${marked.from} · ${marked.title}`;
+					const lw = width(label, 12, 600) + 8;
+					const at = {
+						x: Math.min(x0, W - lw - 4),
+						y: yy - 20,
+						w: lw,
+						h: 17
+					};
+					taken.push(at);
+					const div = el("div", "ll-marker", label);
+					div.dataset["era"] = marked.key;
+					div.style.transform = `translate(${at.x}px, ${at.y}px)`;
+					parts.push(div);
+				}
 			}
 			{
-				const col = data.column * base() * t.k;
+				const col = data.column * base() * t.k * ax;
 				const rest = [...visible].filter((q) => q.gen > 2 && (lv >= 2 || col >= 4)).sort((a, b) => a.gen - b.gen || b.to - b.from - (a.to - a.from));
 				for (const p of rest.slice(0, 700)) nameOf(p);
 			}
@@ -3157,10 +3309,76 @@
 			drawAxis(r);
 			drawMini(r);
 			drawRail(r, visible);
+			drawUnder(r, lv);
+		};
+		const drawUnder = (r, lv) => {
+			const W = frame.clientWidth;
+			const out = [];
+			const rows = [];
+			for (const e of data.eras) {
+				if (e.kind !== "era" || e.x1 <= e.x0) continue;
+				const top = sy(yOfYear(e.to + 1));
+				const bottom = sy(yOfYear(e.from));
+				const x0 = Math.max(sx(e.x0), r.x);
+				const x1 = Math.min(sx(e.x1), W);
+				const y0 = Math.max(top, r.y);
+				const y1 = Math.min(bottom, r.y + r.h);
+				if (y1 - y0 < 22 || x1 - x0 < 80) continue;
+				let yy = y0 + 4;
+				while (rows.some(([a, b]) => yy < b && yy + 26 > a)) yy += 28;
+				if (yy + 24 > y1) continue;
+				rows.push([yy, yy + 26]);
+				const text = `${e.title.toUpperCase()}  ${e.from}–${String(e.to).slice(-2)}`;
+				const tw = width(text, 20, 700) * 1.25 + 40;
+				for (let x = x0 + 8; x + Math.min(tw, x1 - x0) <= x1 + 1; x += Math.max(tw + 120, W * .8)) {
+					const div = el("div", "ll-wm", text);
+					div.style.transform = `translate(${x}px, ${yy}px)`;
+					out.push(div);
+				}
+			}
+			const shownLines = [];
+			for (const l of data.lines) {
+				const x0 = Math.max(sx(l.x0), r.x);
+				const x1 = Math.min(sx(l.x1), W);
+				const top = Math.max(sy(yOfYear(l.to)), r.y);
+				const bottom = Math.min(sy(yOfYear(l.from)), r.y + r.h);
+				if (x1 - x0 < 24 || bottom - top < 60) continue;
+				shownLines.push({
+					l,
+					x: (x0 + x1) / 2,
+					w: x1 - x0
+				});
+				const div = el("div", `ll-line-wm${l.key === lineOn ? " on" : ""}`, l.surname.toUpperCase());
+				div.style.transform = `translate(${(x0 + x1) / 2}px, ${(top + bottom) / 2}px) translate(-50%, -50%) rotate(-90deg)`;
+				div.style.fontSize = `${Math.min(64, Math.max(18, (x1 - x0) * .5))}px`;
+				out.push(div);
+				const band = el("div", `ll-line-band${l.key === lineOn ? " on" : ""}`);
+				band.style.cssText = `left:${x0}px;width:${x1 - x0}px;top:${top}px;height:${bottom - top}px`;
+				out.push(band);
+			}
+			under?.replaceChildren(...out);
+			if (heads) {
+				const pick = phone() ? [...shownLines].sort((a, b) => b.w - a.w).slice(0, 3) : shownLines;
+				const placed = [];
+				const items = [];
+				for (const { l, x } of pick.sort((a, b) => b.w - a.w)) {
+					const w = width(l.surname, 12.5, 700) + 16;
+					const left = Math.min(Math.max(x - w / 2, r.x), W - w);
+					if (placed.some(([a, b]) => left < b + 4 && left + w > a - 4)) continue;
+					placed.push([left, left + w]);
+					const b = el("button", `ll-head${l.key === lineOn ? " on" : ""}`, l.surname);
+					b.type = "button";
+					b.dataset["line"] = l.key;
+					b.style.left = `${left}px`;
+					b.title = `The ${l.surname} line: ${l.people.length} ancestors over ${l.generations} generations`;
+					items.push(b);
+				}
+				heads.replaceChildren(...items);
+			}
 		};
 		const drawAxis = (r) => {
 			if (!axis) return;
-			const perYear = data.yearUnit * base() * t.k;
+			const perYear = data.yearUnit * base() * t.k * ay;
 			const step = [
 				1,
 				2,
@@ -3180,107 +3398,271 @@
 				tick.style.transform = `translateY(${sy(yOfYear(yr)) - top}px)`;
 				out.push(tick);
 			}
+			const tickYs = out.map((d) => Number(/translateY\((-?[\d.]+)px\)/.exec(d.style.transform)?.[1] ?? "NaN") + top);
+			for (const e of data.eras) {
+				if (e.kind !== "era") continue;
+				for (const [yr, edge] of [[e.from, e.from], [e.to, e.to + 1]]) {
+					const yy = sy(yOfYear(edge));
+					if (yy < r.y + 8 || yy > r.y + r.h - 8) continue;
+					if (tickYs.some((q) => Math.abs(q - yy) < 14)) continue;
+					tickYs.push(yy);
+					const tick = el("div", "ll-tick era-tick", String(yr));
+					tick.style.transform = `translateY(${yy - top}px)`;
+					tick.title = `${e.title} ${yr === e.from ? "begins" : "ends"}`;
+					out.push(tick);
+				}
+			}
 			axis.replaceChildren(...out);
 		};
 		const miniParts = [];
 		const miniWindow = el("div", "ll-mini-window");
+		const miniTrack = el("div", "ll-mini-track");
 		const miniSpan = () => data.top - data.bottom;
+		const miniAt = (year) => ((Math.min(Math.max(year, data.bottom), data.top) - data.bottom) / miniSpan()) ** 2;
+		const miniYear = (f) => data.bottom + Math.sqrt(Math.min(1, Math.max(0, f))) * miniSpan();
 		const buildMini = () => {
 			if (!mini) return;
-			const lanes = [];
 			for (const e of data.eras) {
-				const seg = el("button", `ll-mini-seg ${e.kind}`);
+				const seg = el("button", `ll-mini-seg ${e.kind === "era" && e.to > e.from ? "bar" : "tick"}`);
 				seg.type = "button";
 				seg.dataset["era"] = e.key;
 				seg.title = `${e.title}, ${e.from === e.to ? e.from : `${e.from}–${e.to}`}`;
 				seg.setAttribute("aria-label", seg.title);
-				let lane = lanes.findIndex((end) => end < e.from);
-				if (lane < 0) lane = lanes.length;
-				lanes[lane] = e.to;
-				const label = e.kind === "era" ? el("span", "ll-mini-label", shortTitle(e.title)) : null;
-				if (label !== null) label.dataset["era"] = e.key;
+				const label = el("span", "ll-mini-label", e.short === "" ? e.title : e.short);
+				label.dataset["era"] = e.key;
 				miniParts.push({
 					era: e,
 					seg,
-					label,
-					lane: Math.min(lane, 2)
+					label
 				});
 			}
-			mini.replaceChildren(miniWindow, ...miniParts.flatMap((m) => m.label === null ? [m.seg] : [m.seg, m.label]));
+			const legend = el("div", "ll-mini-legend");
+			legend.innerHTML = "<span><i class=\"k-bar\"></i>era</span><span><i class=\"k-tick\"></i>event</span><span><i class=\"k-box\"></i>in view</span>";
+			miniTrack.replaceChildren(miniWindow, ...miniParts.flatMap((m) => [m.seg, m.label]));
+			mini.replaceChildren(miniTrack, legend);
 			const go = (clientX, clientY) => {
-				const box = mini.getBoundingClientRect();
+				const box = miniTrack.getBoundingClientRect();
 				const f = phone() ? (clientX - box.left) / box.width : 1 - (clientY - box.top) / box.height;
-				const year = data.bottom + Math.min(1, Math.max(0, f)) * miniSpan();
+				const year = miniYear(f);
 				const r = inset();
-				const midX = (r.x + r.w / 2 - t.x) / (t.k * base());
-				centre(midX, yOfYear(year), t.k);
+				centre(dx(r.x + r.w / 2), yOfYear(year), t.k);
 			};
-			let dragging = false;
-			mini.addEventListener("pointerdown", (e) => {
-				dragging = true;
-				mini.setPointerCapture(e.pointerId);
+			let down = null;
+			miniTrack.addEventListener("pointerdown", (e) => {
+				down = {
+					x: e.clientX,
+					y: e.clientY
+				};
+			});
+			miniTrack.addEventListener("pointermove", (e) => {
+				if (down === null) return;
+				if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) return;
+				miniTrack.setPointerCapture(e.pointerId);
 				go(e.clientX, e.clientY);
 			});
-			mini.addEventListener("pointermove", (e) => {
-				if (dragging) go(e.clientX, e.clientY);
+			miniTrack.addEventListener("pointerup", (e) => {
+				if (down !== null && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6 && e.target.closest("[data-era]") === null) go(e.clientX, e.clientY);
+				down = null;
 			});
-			mini.addEventListener("pointerup", () => dragging = false);
 		};
 		const drawMini = (r) => {
 			if (!mini) return;
 			const horizontal = phone();
-			const length = horizontal ? mini.clientWidth : mini.clientHeight;
-			const pos = (year) => (year - data.bottom) / miniSpan() * length;
-			let last = -1e400;
-			const sorted = [...miniParts].sort((a, b) => a.era.from - b.era.from);
-			for (const m of sorted) {
+			const length = horizontal ? miniTrack.clientWidth : miniTrack.clientHeight;
+			const pos = (year) => miniAt(year) * length;
+			const sorted = [...miniParts].sort((a, b) => a.era.from - b.era.from || b.era.to - a.era.to);
+			const order = [...sorted.filter((m) => m.seg.classList.contains("bar")), ...sorted.filter((m) => m.seg.classList.contains("tick"))].sort((a, b) => Number(b.seg.classList.contains("bar")) - Number(a.seg.classList.contains("bar")) || b.era.people.length - a.era.people.length);
+			const used = [];
+			for (const m of order) {
 				const a = pos(m.era.from);
-				const len = Math.max(pos(m.era.to + 1) - a, 3);
-				if (horizontal) m.seg.style.cssText = `left:${a}px;width:${Math.max(len, 5)}px;top:${4 + m.lane * 8}px;height:7px`;
-				else m.seg.style.cssText = `bottom:${a}px;height:${len}px;left:${4 + m.lane * 7}px;width:5px`;
-				if (m.label === null) continue;
+				const len = Math.max(pos(m.era.to + 1) - a, 0);
+				const text = m.label.textContent ?? "";
+				const size = horizontal ? width(text, 11, 600) : 13;
+				const want = horizontal ? Math.min(Math.max(a + len / 2 - size / 2, 0), length - size) : length - a - len / 2 - 7;
+				let row = -1;
+				for (const rr of horizontal ? [0, 1] : [0]) if (!used.some(([u0, u1, ur]) => ur === rr && want < u1 + 6 && want + size > u0 - 6)) {
+					row = rr;
+					break;
+				}
+				if (row < 0) {
+					m.seg.style.display = "none";
+					m.label.style.display = "none";
+					continue;
+				}
+				used.push([
+					want,
+					want + size,
+					row
+				]);
 				if (horizontal) {
-					const w = width(m.label.textContent ?? "", 11, 600);
-					const x = Math.min(a, length - w - 2);
-					const shown = x > last + 6 && x + w < length;
-					m.label.style.cssText = `left:${x}px;top:${m.lane > 0 ? 26 : 26}px;${shown ? "" : "display:none"}`;
-					if (shown) last = x + w;
+					m.seg.style.cssText = m.seg.classList.contains("bar") ? `left:${a}px;width:${Math.max(len, 6)}px;top:3px;height:8px` : `left:${a + len / 2 - 1}px;width:2px;top:0;height:14px`;
+					m.label.style.cssText = `left:${want}px;top:${15 + row * 13}px`;
 				} else {
-					const yy = length - a - len / 2 - 6;
-					const shown = Math.abs(yy - last) > 14;
-					m.label.style.cssText = `left:26px;top:${Math.max(0, yy)}px;max-width:62px;overflow:hidden;text-overflow:ellipsis;${shown ? "" : "display:none"}`;
-					if (shown) last = yy;
+					m.seg.style.cssText = m.seg.classList.contains("bar") ? `bottom:${a}px;height:${Math.max(len, 6)}px;left:3px;width:8px` : `bottom:${a + len / 2 - 1}px;height:2px;left:0;width:14px`;
+					m.label.style.cssText = `top:${want}px;left:${16 + row * 0}px;max-width:70px;overflow:hidden;text-overflow:ellipsis`;
+					if (row === 1) m.label.style.left = "16px";
 				}
 			}
 			const lo = Math.max(data.bottom, yearAt(r.y + r.h));
 			const hi = Math.min(data.top, yearAt(r.y));
 			const a = pos(lo);
 			const b = Math.max(pos(hi), a + 4);
-			miniWindow.style.cssText = horizontal ? `left:${a}px;width:${b - a}px;top:1px;bottom:1px` : `bottom:${a}px;height:${b - a}px;left:1px;right:1px`;
+			miniWindow.style.cssText = horizontal ? `left:${a}px;width:${b - a}px;top:0;bottom:0` : `bottom:${a}px;height:${b - a}px;left:0;right:0`;
 		};
+		const railLines = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+		railLines.setAttribute("class", "ll-rail-lines");
 		const drawRail = (r, visible) => {
-			if (!railList) return;
+			if (!railList || !rail) return;
 			const lo = yearAt(r.y + r.h);
 			const hi = yearAt(r.y);
 			const ids = new Set(visible.map((p) => p.id));
-			const items = data.eras.filter((e) => e.to >= lo && e.from <= hi && e.people.some((id) => ids.has(id))).map((e) => {
+			const shown = data.eras.filter((e) => e.to >= lo && e.from <= hi && e.people.some((q) => ids.has(q.id))).sort((a, b) => b.to - a.to || b.from - a.from);
+			const card = (e) => {
 				const li = el("li", e.key === highlighted ? "on" : "");
 				const b = el("button", "");
 				b.type = "button";
 				b.dataset["era"] = e.key;
 				b.append(el("span", "yrs", e.from === e.to ? String(e.from) : `${e.from}–${e.to}`), el("span", "t", e.title));
 				if (e.note !== "") b.append(el("span", "note", e.note));
+				const link = whoWasThere(e, ids);
+				if (link !== "") b.append(el("span", "who", link));
 				li.append(b);
 				return li;
-			});
-			if (items.length === 0) items.push(el("li", "none", "Nothing from the history list in these years."));
-			railList.replaceChildren(...items);
+			};
+			const aligned = !phone() && !rail.classList.contains("closed") && !rail.classList.contains("list");
+			rail.classList.toggle("aligned", aligned);
+			if (!aligned) {
+				const items = shown.map(card);
+				if (items.length === 0) items.push(el("li", "none", "Nothing from the history list in these years."));
+				railList.replaceChildren(...items);
+				return;
+			}
+			const top0 = railList.getBoundingClientRect().top - frame.getBoundingClientRect().top;
+			const height = railList.clientHeight;
+			const want = (e) => sy(yOfYear((Math.min(e.to, hi) + Math.max(e.from, lo)) / 2)) - top0;
+			const items = shown.map((e) => ({
+				e,
+				li: card(e),
+				y: want(e),
+				h: 0,
+				reach: e.people.filter((q) => ids.has(q.id)).length
+			}));
+			railList.replaceChildren(...items.map((i) => i.li));
+			for (const i of items) i.h = i.li.offsetHeight;
+			const byReach = [...items].sort((a, b) => b.reach - a.reach);
+			const kept = [];
+			let used = 0;
+			for (const i of byReach) {
+				if (used + i.h + 6 > height - 30) continue;
+				kept.push(i);
+				used += i.h + 6;
+			}
+			kept.sort((a, b) => a.y - b.y);
+			let next = 0;
+			for (const i of kept) {
+				i.y = Math.max(i.y - i.h / 2, next);
+				next = i.y + i.h + 6;
+			}
+			let limit = height - (kept.length < items.length ? 34 : 4);
+			for (const i of [...kept].reverse()) {
+				i.y = Math.min(i.y, limit - i.h);
+				limit = i.y - 6;
+			}
+			const lines = [];
+			for (const i of kept) {
+				i.li.style.cssText = `position:absolute;left:0;right:0;top:${i.y}px`;
+				const yy = want(i.e);
+				lines.push(`<path d="M0 ${yy + top0} C10 ${yy + top0} 6 ${i.y + 14 + top0} 14 ${i.y + 14 + top0}"/>`);
+				const a = sy(yOfYear(Math.min(i.e.to + 1, hi))) - top0;
+				const z = sy(yOfYear(Math.max(i.e.from, lo))) - top0;
+				lines.push(`<path class="span" d="M3 ${a + top0} V${z + top0}"/>`);
+			}
+			const dropped = items.filter((i) => !kept.includes(i));
+			for (const i of dropped) i.li.remove();
+			if (dropped.length > 0) {
+				const chip = el("li", "more");
+				const b = el("button", "", `+${dropped.length} more`);
+				b.type = "button";
+				b.title = dropped.map((i) => i.e.title).join(", ");
+				b.addEventListener("click", () => {
+					rail.classList.add("list");
+					schedule();
+				});
+				chip.append(b);
+				chip.style.cssText = `position:absolute;left:0;bottom:2px`;
+				railList.append(chip);
+			}
+			if (items.length === 0) railList.append(el("li", "none", "Nothing from the history list in these years."));
+			railLines.setAttribute("viewBox", `0 0 16 ${frame.clientHeight}`);
+			railLines.innerHTML = lines.join("");
+			if (railLines.parentElement !== rail) rail.append(railLines);
 		};
-		const highlight = (key) => {
-			highlighted = highlighted === key ? null : key;
-			for (const e of svg.querySelectorAll("[data-era]")) e.classList.toggle("hl", e.dataset["era"] === highlighted);
-			for (const m of miniParts) m.seg.classList.toggle("hl", m.era.key === highlighted);
+		/** Marks an era, event or family line: its band pulses then holds, the people it reached
+		* glow and the rest dim, until a tap elsewhere or Esc. */
+		const setHighlight = (key, pulse) => {
+			highlighted = key;
+			lineOn = null;
+			markPeople(key === null ? null : new Set(data.eras.find((q) => q.key === key)?.people.map((q) => q.id) ?? []));
+			for (const e of svg.querySelectorAll("[data-era]")) {
+				const on = e.dataset["era"] === key;
+				e.classList.toggle("hl", on);
+				e.classList.remove("pulse");
+				if (on && pulse && !reduced) {
+					e.getBoundingClientRect();
+					e.classList.add("pulse");
+				}
+			}
+			for (const m of miniParts) m.seg.classList.toggle("hl", m.era.key === key);
+			saveHashSoon();
 			schedule();
+		};
+		const markPeople = (ids) => {
+			svg.classList.toggle("era-focus", ids !== null);
+			for (const a of svg.querySelectorAll(".person")) a.classList.toggle("reached", ids?.has(a.dataset["id"] ?? "") === true);
+		};
+		const clearHighlight = () => {
+			if (highlighted === null && lineOn === null) return;
+			setHighlight(null, false);
+		};
+		/** Glides to an era or event: its years framed top to bottom, centred on the ancestors it
+		* reached, close enough to read their names; then marks it. */
+		const flyToEra = (e) => {
+			const r = inset();
+			const xs = e.people.map((q) => byId.get(q.id)).filter((q) => q !== void 0).map((q) => q.x).sort((a, b) => a - b);
+			const midX = xs.length === 0 ? dx(r.x + r.w / 2) : xs[Math.floor(xs.length / 2)] ?? 0;
+			const years = Math.max(e.to - e.from + 1, 12);
+			const kYears = r.h * .6 / (base() * data.yearUnit * years * ay);
+			const kRead = 14 / (data.column * base() * ax);
+			const k = Math.min(400, Math.max(.6, Math.min(kYears, Math.max(kRead, kYears * .25))));
+			glide(centred(midX, yOfYear((e.from + e.to + 1) / 2), Math.max(k, kRead)), ax, ay, () => setHighlight(e.key, true));
+		};
+		const flyToLine = (l) => {
+			const r = inset();
+			const k = Math.min(400, Math.max(.6, Math.min(r.w * .9 / (base() * (l.x1 - l.x0) * ax), r.h * .9 / (base() * data.yearUnit * (l.to - l.from + 10) * ay))));
+			glide(centred((l.x0 + l.x1) / 2, yOfYear((l.from + l.to) / 2), k), ax, ay, () => {
+				setHighlight(null, false);
+				lineOn = l.key;
+				markPeople(new Set(l.people));
+				schedule();
+			});
+		};
+		/** "Ole and Kari Example were in Examplevik then": the family's link to an era or event,
+		* from the people it reached (those in view when `ids` is given). */
+		const whoWasThere = (e, ids) => {
+			const here = e.people.filter((q) => ids === void 0 || ids.has(q.id));
+			if (here.length === 0) return "";
+			const byPlace = /* @__PURE__ */ new Map();
+			for (const q of here) {
+				const words = (byId.get(q.id)?.name ?? "").replace(/\s*\(.*?\)\s*/g, " ").replace(/\|.*?\|/g, "").trim().split(/\s+/);
+				const short = words.length > 2 ? `${words[0] ?? ""} ${words[words.length - 1] ?? ""}` : words.join(" ");
+				byPlace.set(q.place, [...byPlace.get(q.place) ?? [], short]);
+			}
+			const where = (place) => /^(United States|Netherlands|United Kingdom)$/.test(place) ? `the ${place}` : place;
+			const names = (list) => list.length === 1 ? list[0] ?? "" : list.length === 2 ? `${list[0] ?? ""} and ${list[1] ?? ""}` : `${list[0] ?? ""}, ${list[1] ?? ""} and ${list.length - 2} more`;
+			const groups = [...byPlace.entries()].sort((a, b) => b[1].length - a[1].length);
+			const first = groups.slice(0, 2).map(([place, list]) => `${names(list)} ${list.length === 1 ? "was" : "were"} in ${where(place)}`);
+			const more = groups.length > 2 ? `; others elsewhere` : "";
+			return `${first.join("; ")}${more} then.`;
 		};
 		const showCard = (content, x, y) => {
 			if (!card) return;
@@ -3315,6 +3697,14 @@
 			saveHashSoon();
 			const parts = [];
 			if (note !== void 0) parts.push(el("p", "ll-card-note", note));
+			if (p.portrait !== null) {
+				const b = el("button", "ll-card-face");
+				b.type = "button";
+				b.setAttribute("aria-label", `See the whole picture of ${p.name}`);
+				b.append(portraitImg(p.portrait, 120, 160));
+				b.addEventListener("click", () => photoBox(p));
+				parts.push(b);
+			}
 			parts.push(el("h3", "", p.name));
 			const line = [p.years, p.place].filter((s) => s !== "").join(", ");
 			if (line !== "") parts.push(el("p", "", line));
@@ -3384,11 +3774,72 @@
 			showCard(parts, x, y);
 		};
 		const eraCard = (e, x, y) => {
-			showCard([
+			const parts = [
 				el("h3", "", e.title),
 				el("p", "", e.from === e.to ? String(e.from) : `${e.from} to ${e.to}`),
 				el("p", "", e.note),
-				el("p", "muted", `The tint covers the ${e.people.length} ancestors alive then in the places it reached.`)
+				el("p", "ll-card-note", whoWasThere(e))
+			];
+			if (e.kind === "era") parts.push(el("p", "muted", "The faint tint behind the bars covers the ancestors it reached."));
+			const go = el("button", "ll-go", "Show it on the chart →");
+			go.type = "button";
+			go.addEventListener("click", () => {
+				hideCard();
+				flyToEra(e);
+			});
+			parts.push(go, copyLink());
+			showCard(parts, x, y);
+		};
+		/** The whole picture, uncropped, over the chart. */
+		const photoBox = (p) => {
+			const box = document.querySelector(".ll-photo");
+			if (!box || !p.portrait) return;
+			const img = el("img", "");
+			img.src = p.portrait.file;
+			img.alt = p.name;
+			const close = el("button", "ll-btn", "Close");
+			close.type = "button";
+			close.addEventListener("click", () => box.close());
+			const parts = [img, el("p", "", `${p.name}${p.years === "" ? "" : `, ${p.years}`}`)];
+			if (p.page !== "") {
+				const a = el("a", "ll-open", `Where this picture comes from, on ${p.name.split(" ")[0] ?? ""}'s page →`);
+				a.href = p.page;
+				parts.push(a);
+			}
+			parts.push(close);
+			box.replaceChildren(...parts);
+			box.showModal();
+		};
+		const momentCard = (m, x, y) => {
+			const p = byId.get(m.person);
+			const first = p?.name.split(" ")[0] ?? "";
+			const what = m.what !== "" ? m.what : m.kind === "land" ? "Land" : "Military service";
+			const sentence = m.kind === "land" ? `${first}'s land record, ${m.year}: ${what}${m.place === "" ? "" : `, ${m.place}`}.` : `${first} in military service, ${m.year}${m.place === "" ? "" : `, ${m.place}`}${m.what === "" ? "" : `: ${m.what}`}.`;
+			const parts = [el("h3", "", m.kind === "land" ? "Land" : "Military service"), el("p", "", sentence)];
+			if (m.note !== "") parts.push(el("p", "muted", m.note));
+			if (m.source !== "") {
+				const a = el("a", "ll-open", "Read the record →");
+				a.href = m.source;
+				parts.push(a);
+			}
+			if (p !== void 0 && p.page !== "") {
+				const a = el("a", "ll-open", `Open ${first}'s page →`);
+				a.href = p.page;
+				parts.push(a);
+			}
+			showCard(parts, x, y);
+		};
+		const lineCard = (l, x, y) => {
+			const go = el("button", "ll-go", "Show the whole line →");
+			go.type = "button";
+			go.addEventListener("click", () => {
+				hideCard();
+				flyToLine(l);
+			});
+			showCard([
+				el("h3", "", `The ${l.surname} line`),
+				el("p", "", `${l.people.length} ancestors over ${l.generations} generations, ${l.from} to ${l.to}, where the name ${l.surname} passed from father to child.`),
+				go
 			], x, y);
 		};
 		frame.addEventListener("click", (event) => {
@@ -3396,12 +3847,23 @@
 			const rect = frame.getBoundingClientRect();
 			const x = event.clientX - rect.left;
 			const y = event.clientY - rect.top;
-			const withData = target.closest("[data-id],[data-voyage],[data-place],[data-era],[data-child]");
+			const withData = target.closest("[data-id],[data-voyage],[data-place],[data-era],[data-child],[data-moment],[data-line]");
 			if (withData === null) {
 				hideCard();
+				clearHighlight();
 				return;
 			}
 			const d = withData.dataset;
+			if (d["moment"] !== void 0) {
+				const m = data.moments.find((q) => q.key === d["moment"]);
+				if (m) momentCard(m, x, y);
+				return;
+			}
+			if (d["line"] !== void 0) {
+				const l = data.lines.find((q) => q.key === d["line"]);
+				if (l) lineCard(l, x, y);
+				return;
+			}
 			if (d["voyage"] !== void 0) {
 				const v = data.voyages.find((q) => q.key === d["voyage"]);
 				if (v) voyageCard(v, x, y);
@@ -3426,16 +3888,16 @@
 			const p = byId.get(d["id"] ?? "");
 			if (!p) return;
 			const est = target.closest("[data-est]")?.dataset["est"];
-			const moment = withData.dataset["moment"];
 			if (est !== void 0) personCard(p, x, y, `Faded end: the ${est === "from" ? "birth" : "death"} year is estimated.`);
-			else if (moment !== void 0) personCard(p, x, y, `${moment === "military" ? "Military service" : "Land"}, ${withData.dataset["year"] ?? ""}.`);
 			else personCard(p, x, y);
 		});
 		rail?.addEventListener("click", (event) => {
 			const key = event.target.closest("[data-era]")?.dataset["era"];
-			if (key !== void 0) highlight(key);
+			const e = data.eras.find((q) => q.key === key);
+			if (e !== void 0) flyToEra(e);
 			const toggle = event.target.closest(".ll-rail-toggle");
 			if (toggle) {
+				rail.classList.remove("list");
 				rail.classList.toggle("closed");
 				toggle.setAttribute("aria-expanded", String(!rail.classList.contains("closed")));
 				schedule();
@@ -3443,7 +3905,21 @@
 		});
 		mini?.addEventListener("click", (event) => {
 			const key = event.target.closest("[data-era]")?.dataset["era"];
-			if (key !== void 0) highlight(key);
+			const e = data.eras.find((q) => q.key === key);
+			if (e === void 0) return;
+			const box = frame.getBoundingClientRect();
+			flyToEra(e);
+			eraCard(e, Math.min(event.clientX - box.left, frame.clientWidth - 330), 40);
+		});
+		document.querySelector(".ll-heads")?.addEventListener("click", (event) => {
+			const key = event.target.closest("[data-line]")?.dataset["line"];
+			const l = data.lines.find((q) => q.key === key);
+			if (l !== void 0) flyToLine(l);
+		});
+		document.addEventListener("keydown", (e) => {
+			if (e.key !== "Escape") return;
+			hideCard();
+			clearHighlight();
 		});
 		for (const b of document.querySelectorAll("[data-level]")) b.addEventListener("click", () => {
 			const v = Number(b.dataset["level"]);
@@ -3454,6 +3930,23 @@
 			schedule();
 		});
 		document.querySelector("[data-fit]")?.addEventListener("click", fit);
+		const modeButton = document.querySelector("[data-mode]");
+		const MODES = {
+			both: "↕↔ both",
+			time: "↕ time",
+			width: "↔ width"
+		};
+		modeButton?.addEventListener("click", () => {
+			mode = mode === "both" ? "time" : mode === "time" ? "width" : "both";
+			modeButton.textContent = MODES[mode];
+			modeButton.setAttribute("aria-label", `Zoom stretches: ${mode}`);
+		});
+		for (const b of document.querySelectorAll("[data-zoom]")) b.addEventListener("click", () => {
+			const ratio = b.dataset["zoom"] === "in" ? 1.6 : .625;
+			const r = inset();
+			if (mode === "both") glide(identity.translate(r.x + r.w / 2 - ratio * (r.x + r.w / 2 - t.x), r.y + r.h / 2 - ratio * (r.y + r.h / 2 - t.y)).scale(t.k * ratio));
+			else stretch(mode, ratio, r.x + r.w / 2, r.y + r.h / 2);
+		});
 		document.querySelector("[data-home]")?.addEventListener("click", home);
 		document.querySelector("[data-menu]")?.addEventListener("click", () => document.body.classList.toggle("show-header"));
 		const key = document.querySelector(".ll-key");
@@ -3503,10 +3996,6 @@
 			w,
 			h
 		};
-	}
-	/** A few words for the world timeline. */
-	function shortTitle(title) {
-		return title.replace(/^American /, "").replace(/ to New England$/, "").replace(/ to America$/, "").replace(/^First World War$/, "WWI").replace(/^Second World War$/, "WWII").replace(/'s constitution$/, " 1814");
 	}
 	start();
 })();

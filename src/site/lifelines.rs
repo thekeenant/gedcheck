@@ -8,8 +8,8 @@ use super::gazetteer;
 use super::person::link_label;
 use super::sources;
 use super::view::lifelines::{
-    Crop, History, LifeEvent, LifePerson, LifePortrait, Lifelines, Moment, MomentKind, ParentLink,
-    PhotoInfo, Picture, PictureKind, Place,
+    Crop, History, Home, LifeEvent, LifePerson, LifePortrait, Lifelines, Moment, MomentKind,
+    ParentLink, PhotoInfo, Picture, PictureKind, Place,
 };
 use crate::dates::year_range;
 use crate::gedcom::Node;
@@ -97,6 +97,11 @@ pub fn data(
                 .filter(|o| !o.is_empty()),
             portrait: (!living).then(|| portrait(site, xref, photos)).flatten(),
             moments,
+            homes: if living {
+                Vec::new()
+            } else {
+                homes(rec, &place)
+            },
         });
     }
     Lifelines {
@@ -105,6 +110,21 @@ pub fn data(
         people,
         history: history.cloned(),
     }
+}
+
+/// Residences and censuses with a year and a place.
+fn homes(rec: &Node, place: &dyn Fn(&str) -> Option<Place>) -> Vec<Home> {
+    rec.children
+        .iter()
+        .filter(|e| e.tag == "RESI" || e.tag == "CENS")
+        .filter_map(|e| {
+            let years = year_range(e.text("DATE"))?;
+            Some(Home {
+                year: years.low,
+                place: place(e.text("PLAC"))?,
+            })
+        })
+        .collect()
 }
 
 /// A person's portrait with its crop, unless it shows a thing or a group with no crop to their
@@ -242,10 +262,13 @@ fn moments(
         }
         let note = without_refs(e.text("NOTE"));
         let note = note.trim();
+        let what = without_refs(&e.value);
+        let what = what.trim();
         out.push(Moment {
             kind,
             year: years.low,
             title: title.to_owned(),
+            what: (!what.is_empty() && kind != MomentKind::Voyage).then(|| what.to_owned()),
             note: (!note.is_empty()).then(|| note.to_owned()),
             place: place(e.text("PLAC")),
             source,

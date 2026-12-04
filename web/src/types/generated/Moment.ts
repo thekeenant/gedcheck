@@ -10,7 +10,11 @@ export type Moment = { kind: MomentKind, year: number,
 /**
  * "Emigrated", "Arrived", "Military service", "Land".
  */
-title: string, note: string | null, place: Place | null, 
+title: string, 
+/**
+ * What the record says it was, for land and service: "160 acres", "Farm bought from ...".
+ */
+what: string | null, note: string | null, place: Place | null, 
 /**
  * The first source's page from the site root, when it has one.
  */

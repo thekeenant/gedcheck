@@ -42,16 +42,21 @@ const countries = drawn.web?.countries ?? [];
 </div>
 <div class="ll-stage">
   <div class="ll-frame">
+    <div class="ll-under" aria-hidden="true"></div>
     <Fragment set:html={drawn.svg} />
     <div class="ll-over"></div>
   </div>
   <div class="ll-axis" aria-hidden="true"></div>
+  <div class="ll-heads" role="group" aria-label="Family lines in view"></div>
   <div class="ll-mini" role="group" aria-label="The world's eras from the earliest ancestor to today; tap to go to those years"></div>
   <aside class="ll-rail" aria-label="What was happening in the years in view">
     <button type="button" class="ll-rail-toggle" aria-expanded="true">What was happening</button>
     <ol></ol>
   </aside>
   <div class="ll-tools">
+    <button type="button" class="ll-btn ll-icon" data-zoom="out" aria-label="Zoom out">−</button>
+    <button type="button" class="ll-btn ll-icon" data-zoom="in" aria-label="Zoom in">+</button>
+    <button type="button" class="ll-btn" data-mode title="What zooming stretches: both, time or width" aria-label="Zoom stretches: both">↕↔ both</button>
     <button type="button" class="ll-btn" data-home title="Back to the nearest generations">Start</button>
     <button type="button" class="ll-btn" data-fit title="Show the whole chart">Fit</button>
     <button type="button" class="ll-btn" data-key>How to read this</button>
@@ -59,6 +64,7 @@ const countries = drawn.web?.countries ?? [];
   </div>
   <div class="ll-card" role="dialog" aria-live="polite" hidden></div>
 </div>
+<dialog class="ll-photo" aria-label="Picture"></dialog>
 <dialog class="ll-key" aria-labelledby="ll-key-title">
   <h2 id="ll-key-title">How to read this</h2>
   <p>Each upright bar is one ancestor's life, from birth at the bottom to death at the top. The newest generation is at the top of the chart and the oldest at the bottom; years run down the left edge.</p>
@@ -74,7 +80,15 @@ const countries = drawn.web?.countries ?? [];
     {countries.map((c) => <li><svg width="30" height="10" aria-hidden="true" class="ll"><rect class={`bar c${c.slot}`} width="30" height="10" rx="4" /></svg>{c.label}</li>)}
     <li><svg width="30" height="14" aria-hidden="true" class="ll"><g class="voyage-mark"><path d="M7 7h16l-3 4H10Z M15 2v5 M15 2.5l5 4h-5" /></g></svg>A ship on a bar is a voyage; the colour changes there to the new country.</li>
   </ul>
-  <p>A bar that fades out has an estimated year at that end. A faint tint behind some bars is an era from the list on the left, over the ancestors it reached; tap an era in the list to show it.</p>
+  <ul class="ll-key-list">
+    <li><svg width="30" height="14" aria-hidden="true" class="ll"><g class="moment land"><rect x="10" y="2" width="10" height="10" rx="2" /><path class="furrow" d="M10 5.3H20M10 8.7H20M15 2V12" /></g></svg>A field on a bar is a land record: a farm or lot bought, sold or patented. Zoom in to read what it was.</li>
+    <li><svg width="30" height="14" aria-hidden="true" class="ll"><g class="moment military"><path d="M15 1.5l1.6 3.6 3.9.3-3 2.5.9 3.8-3.4-2-3.4 2 .9-3.8-3-2.5 3.9-.3z" /></g></svg>A star is military service.</li>
+  </ul>
+  <p>A bar that fades out has an estimated year at that end.</p>
+  <p>The faint tints across the bars are eras, titled in pale capitals, over the ancestors they reached; the timeline at the edge shows every era (a bar) and single event (a tick) from the earliest ancestor to today, with a box round the years in view. Tap an era or event, there or in the list of what was happening, to go to it and light up the people it touched.</p>
+  <p>The large pale surnames are family lines: where a surname passed from father to child. The names along the top are the lines in view; tap one to see the whole line.</p>
+  <p>Pinch or scroll to zoom. The ↕↔ button switches zooming to stretch only time (↕) or only width (↔): stretch time to spread a crowded century, or width to fit more names side by side. On a computer, Shift with the wheel stretches time and Alt with the wheel stretches width. Start and Fit put the proportions back.</p>
+  <p>Pictures grow as you zoom in; tap one to see the whole picture.</p>
   <p>Zoom in to see more names, faces and places. Tap anything for what it is. The address keeps the view, so a link opens where you are.</p>
   <h3>Posters</h3>
   <p>The chart at print sizes, as SVG files to print at their own size.</p>
@@ -103,6 +117,20 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-frame:active{cursor:grabbing}
 .ll[data-lod="1"] .lod-2,.ll[data-lod="1"] .lod-3,.ll[data-lod="2"] .lod-3{display:none}
 .ll-over{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ll-under{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.ll-under>*{position:absolute;left:0;top:0}
+.ll-wm{white-space:nowrap;font-size:20px;font-weight:700;letter-spacing:.25em;color:var(--ll-watermark);opacity:.85}
+.ll-line-wm{white-space:nowrap;font-weight:800;letter-spacing:.3em;color:var(--ll-watermark);opacity:.3;transform-origin:0 0}
+.ll-line-wm.on{opacity:.8}
+.ll-line-band{border-left:1px solid var(--ll-era-edge);border-right:1px solid var(--ll-era-edge)}
+.ll-line-band.on{background:var(--ll-era)}
+.ll-heads{position:absolute;left:0;right:0;top:0;height:24px;pointer-events:none;z-index:2}
+.ll-head{position:absolute;top:3px;pointer-events:auto;font:inherit;font-size:12.5px;font-weight:700;line-height:16px;padding:1px 7px;border:1px solid var(--ll-rule);border-radius:9px;background:var(--ll-bg);color:var(--ll-text);cursor:pointer}
+.ll-head.on{border-color:var(--ll-voyage)}
+.ll-moment{font:inherit;font-size:11.5px;font-weight:500;line-height:16px;padding:0;border:0;background:none;color:var(--ll-text);white-space:nowrap;cursor:pointer;text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
+.ll-marker{font-size:12px;font-weight:600;line-height:17px;white-space:nowrap;padding:0 4px;color:var(--ll-text);background:var(--ll-bg);border:1px solid var(--ll-voyage);border-radius:4px}
+.ll-leaders path.marker{stroke:var(--ll-voyage);stroke-width:2;opacity:1;stroke-dasharray:none}
+.ll-tick.era-tick{font-size:10.5px;font-weight:600;color:var(--ll-era-text);right:auto;left:2px}
 .ll-over>*{position:absolute;left:0;top:0;pointer-events:auto}
 .ll-over .ll-leaders{inset:0;width:100%;height:100%;pointer-events:none}
 .ll-leaders path{fill:none;stroke:var(--ll-text);stroke-width:1;opacity:.55}
@@ -124,13 +152,26 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-tick{position:absolute;left:0;right:6px;top:0;margin-top:-8px;font-size:12px;font-weight:600;line-height:16px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ll-text)}
 .ll-mini{position:absolute;left:0;top:0;bottom:0;width:var(--mini-w);background:var(--ll-bg);border-right:1px solid var(--ll-rule);touch-action:none;cursor:pointer}
 .ll-stage{--mini-w:92px}
+.ll-mini-track{position:absolute;inset:0 0 18px 0}
 .ll-mini-seg{position:absolute;border:0;padding:0;border-radius:3px;background:var(--ll-era-strong);cursor:pointer}
-.ll-mini-seg.event{background:var(--ll-voyage)}
+.ll-mini-seg.tick{background:var(--ll-voyage);border-radius:1px}
+.ll-mini-legend{position:absolute;left:4px;right:4px;bottom:2px;display:flex;gap:.6rem;font-size:10.5px;line-height:14px;color:var(--ll-muted);white-space:nowrap;overflow:hidden}
+.ll-mini-legend i{display:inline-block;vertical-align:middle;margin-right:3px}
+.ll-mini-legend .k-bar{width:14px;height:6px;border-radius:2px;background:var(--ll-era-strong)}
+.ll-mini-legend .k-tick{width:2px;height:11px;background:var(--ll-voyage)}
+.ll-mini-legend .k-box{width:12px;height:9px;border:2px solid var(--ll-muted);border-radius:3px}
 .ll-mini-seg.hl{outline:2px solid var(--ll-text)}
-.ll-mini-label{position:absolute;font-size:11px;font-weight:600;line-height:13px;white-space:nowrap;pointer-events:none;color:var(--ll-text);text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
+.ll-mini-label{position:absolute;cursor:pointer;font-size:11px;font-weight:600;line-height:13px;white-space:nowrap;color:var(--ll-text);text-shadow:0 0 3px var(--ll-bg),0 0 3px var(--ll-bg),0 0 2px var(--ll-bg)}
 .ll-mini-window{position:absolute;border:2px solid var(--ll-muted);border-radius:4px;background:rgba(127,127,127,.14);pointer-events:none}
 .ll-rail{position:absolute;left:calc(var(--mini-w) + 44px);top:0;bottom:0;width:250px;display:flex;flex-direction:column;background:var(--ll-bg);border-right:1px solid var(--ll-rule);z-index:2}
 .ll-rail.closed{width:auto;bottom:auto;border:0;background:none}
+.ll-rail.aligned ol{position:relative;overflow:hidden;margin-left:16px}
+.ll-rail.aligned li button{border:1px solid var(--ll-rule);border-left:4px solid var(--ll-era-strong);border-radius:6px;background:var(--ll-bg);padding:.3rem .5rem}
+.ll-rail.aligned li{padding:0 .3rem}
+.ll-rail .more button{font-size:12px;font-weight:600;color:var(--ll-text);border:1px solid var(--ll-rule);border-radius:10px;padding:.1rem .5rem;width:auto}
+.ll-rail-lines{position:absolute;left:0;top:0;width:16px;height:100%;pointer-events:none;overflow:visible}
+.ll-rail-lines path{fill:none;stroke:var(--ll-era-strong);stroke-width:1.2}
+.ll-rail-lines path.span{stroke-width:3;opacity:.6}
 .ll-rail-toggle{font:inherit;font-size:.85rem;font-weight:600;text-align:left;padding:.45rem .6rem;border:0;border-bottom:1px solid var(--ll-rule);background:var(--ll-bg);color:var(--ll-text);cursor:pointer}
 .ll-rail.closed .ll-rail-toggle{border:1px solid var(--ll-rule);border-radius:8px;margin:.4rem}
 .ll-rail-toggle::before{content:"▾ "}
@@ -141,6 +182,7 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-rail li.on button{border-left-color:var(--ll-voyage);background:var(--ll-era-hl)}
 .ll-rail .yrs{display:block;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .ll-rail .t{display:block;font-size:14px;font-weight:600;line-height:1.25}
+.ll-rail .who{display:block;font-size:12.5px;line-height:1.35;font-weight:600;color:var(--ll-text);margin-top:.15rem}
 .ll-rail .note{display:block;font-size:12.5px;line-height:1.35;color:var(--ll-muted);margin-top:.1rem}
 .ll-rail li.none{font-size:13px;color:var(--ll-muted);padding:.4rem .6rem}
 .ll-tools{position:absolute;right:max(.5rem,env(safe-area-inset-right));bottom:max(.5rem,env(safe-area-inset-bottom));display:flex;gap:.3rem;z-index:3}
@@ -151,6 +193,7 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-card .muted{color:var(--ll-muted);font-size:13px}
 .ll-card-note{font-weight:600}
 .ll-card-close{position:absolute;right:.3rem;top:.2rem;font-size:20px;line-height:1;border:0;background:none;color:var(--ll-text);cursor:pointer;padding:.2rem .4rem}
+.ll-card-face{display:block;padding:0;margin:.1rem 0 .4rem;border:1px solid var(--ll-rule);border-radius:8px;background:none;cursor:zoom-in;overflow:hidden}
 .ll-card-img{width:100%;border-radius:6px;margin:.3rem 0 .1rem}
 .ll-card a{color:var(--link,#3366cc)}
 .ll-open{display:block;font-weight:600;margin-top:.3rem}
@@ -158,22 +201,28 @@ body.app>main{flex:1;min-height:0;max-width:none;margin:0;padding:0;display:flex
 .ll-key{max-width:min(560px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px;line-height:1.45}
 .ll-key h2{margin-top:0;font-family:inherit;border:0}
 .ll-key-list{list-style:none;padding:0}
+.ll-photo{max-width:calc(100vw - 1.5rem);max-height:calc(100dvh - 1.5rem);overflow:auto;border:1px solid var(--ll-rule);border-radius:12px;background:var(--ll-bg);color:var(--ll-text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
+.ll-photo img{display:block;max-width:100%;max-height:calc(100dvh - 9rem);margin:0 auto .5rem;border-radius:6px}
+.ll-photo a{color:var(--link,#3366cc)}
+.ll-photo .ll-btn{margin-top:.5rem}
 .ll-key-list li{display:flex;gap:.6rem;align-items:center;margin:.3rem 0}
 .ll-key-list svg{flex:none}
 @media (max-width:699px){
   .ll-stage{--mini-w:0px}
-  .ll-mini{top:0;left:0;right:0;bottom:auto;width:auto;height:44px;border-right:0;border-bottom:1px solid var(--ll-rule);z-index:2}
-  .ll-axis{left:0;top:44px;width:40px}
+  .ll-mini{top:0;left:0;right:0;bottom:auto;width:auto;height:58px;border-right:0;border-bottom:1px solid var(--ll-rule);z-index:2}
+  .ll-axis{left:0;top:58px;width:40px}
+  .ll-heads{top:58px}
   .ll-tick{font-size:11.5px}
-  .ll-rail{left:0;right:0;top:auto;bottom:0;width:auto;height:118px;border-right:0;border-top:1px solid var(--ll-rule);background:var(--ll-bg)}
+  .ll-rail{left:0;right:0;top:auto;bottom:0;width:auto;height:132px;border-right:0;border-top:1px solid var(--ll-rule);background:var(--ll-bg)}
   .ll-rail.closed{height:auto;left:0;right:auto;bottom:max(.4rem,env(safe-area-inset-bottom))}
   .ll-rail-toggle{padding:.3rem .6rem;border-bottom:0}
   .ll-rail ol{display:flex;gap:.4rem;overflow-x:auto;overflow-y:hidden;padding:0 .5rem .4rem}
   .ll-rail li{flex:none;width:220px}
   .ll-rail li button{border:1px solid var(--ll-rule);border-radius:8px;padding:.3rem .5rem;height:100%}
   .ll-rail li.on button{border-color:var(--ll-voyage)}
-  .ll-rail .note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .ll-tools{bottom:calc(126px + env(safe-area-inset-bottom))}
+  .ll-rail .who~.note,.ll-rail .note:has(+.who){display:none}
+  .ll-rail .note{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .ll-tools{bottom:calc(140px + env(safe-area-inset-bottom));flex-wrap:wrap;justify-content:flex-end;left:44px}
   .ll-top h1 span{display:none}
   .ll-btn{padding:.2em .55em}
 }

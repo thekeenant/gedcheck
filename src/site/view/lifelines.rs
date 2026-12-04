@@ -53,6 +53,9 @@ pub struct LifePerson {
     pub portrait: Option<LifePortrait>,
     /// Voyages, military service and land, in date order.
     pub moments: Vec<Moment>,
+    /// Where the records place them in a given year (residences and censuses), for the local
+    /// events that reached them.
+    pub homes: Vec<Home>,
 }
 
 /// A link to a parent and the label on it.
@@ -107,6 +110,8 @@ pub struct Moment {
     pub year: i32,
     /// "Emigrated", "Arrived", "Military service", "Land".
     pub title: String,
+    /// What the record says it was, for land and service: "160 acres", "Farm bought from ...".
+    pub what: Option<String>,
     pub note: Option<String>,
     pub place: Option<Place>,
     /// The first source's page from the site root, when it has one.
@@ -188,6 +193,9 @@ pub struct Era {
     pub from: i32,
     pub to: i32,
     pub title: String,
+    /// A word or two for the timeline of eras, when the title is too long for it.
+    #[serde(default)]
+    pub short: String,
     #[serde(default)]
     pub note: String,
     /// Countries, regions or places it touched, matched against the ancestors' places. Empty:
@@ -201,6 +209,15 @@ pub struct Era {
     /// Where the facts come from.
     #[serde(default)]
     pub sources: Vec<String>,
+}
+
+/// A place a person lived in a given year.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Home {
+    pub year: i32,
+    pub place: Place,
 }
 
 /// A moment for one ancestor from the research, with its image.
