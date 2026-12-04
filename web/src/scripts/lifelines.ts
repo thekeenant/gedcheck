@@ -571,7 +571,7 @@ function start(): void {
         const ay0 = sy(m.y);
         if (ax0 < r.x || ax0 > W || ay0 < r.y || ay0 > r.y + r.h) continue;
         const words = m.what === "" ? (m.kind === "land" ? "Land" : "Military service") : m.what;
-        const text = `${words.length > 44 ? `${words.slice(0, 42).trimEnd()}…` : words}, ${m.year}`;
+        const text = `${words.length > 44 ? `${words.slice(0, 42).trimEnd()}…` : words}, ${m.bound === null ? "" : `${m.bound} `}${m.year}`;
         const w = width(text, 11.5, 500) + 6;
         const at = { x: ax0 + 9, y: ay0 - 8, w, h: 16 };
         if (at.x + w > W || taken.some((q) => hits(q, at))) continue;
@@ -1392,7 +1392,8 @@ function start(): void {
     const p = byId.get(m.person);
     const first = p?.name.split(" ")[0] ?? "";
     const what = m.what !== "" ? m.what : m.kind === "land" ? "Land" : "Military service";
-    const sentence = m.kind === "land" ? `${first}'s land record, ${m.year}: ${what}${m.place === "" ? "" : `, ${m.place}`}.` : `${first} in military service, ${m.year}${m.place === "" ? "" : `, ${m.place}`}${m.what === "" ? "" : `: ${m.what}`}.`;
+    const when = m.bound === null ? String(m.year) : `${m.bound} ${m.year}`;
+    const sentence = m.kind === "land" ? `${first}'s land record, ${when}: ${what}${m.place === "" ? "" : `, ${m.place}`}.` : `${first} in military service, ${when}${m.place === "" ? "" : `, ${m.place}`}${m.what === "" ? "" : `: ${m.what}`}.`;
     const parts: HTMLElement[] = [el("h3", "", m.kind === "land" ? "Land" : "Military service"), el("p", "", sentence)];
     if (m.note !== "") parts.push(el("p", "muted", m.note));
     if (m.source !== "") {

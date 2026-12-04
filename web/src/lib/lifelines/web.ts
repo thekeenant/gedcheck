@@ -81,6 +81,8 @@ export interface WebMoment {
   person: string;
   kind: "land" | "military";
   year: number;
+  /** The record dates it only before or after the year. */
+  bound: "before" | "after" | null;
   x: number;
   y: number;
   /** "Farm bought from a neighbour for $900", or empty. */

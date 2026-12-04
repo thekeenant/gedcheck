@@ -381,7 +381,7 @@ export function draw(data: Lifelines, style: Style, attrs = ""): Drawn {
       const shape = m.kind === "military" ? star(x, ym, Math.min(bar * 1.5, 6)) : field(x, ym, Math.min(bar * 1.3, 5));
       const what = m.what ?? m.title;
       markers.push(`<g class="moment ${m.kind} lod-1" data-moment="${esc(key)}"><title>${esc(`${p.person.name}: ${what}, ${m.year}`)}</title>${shape}</g>`);
-      webMoments.push({ key, person: p.person.id, kind: m.kind, year: m.year, x, y: ym, what: m.what ?? "", note: m.note ?? "", place: m.place?.text ?? "", source: m.source ?? "" });
+      webMoments.push({ key, person: p.person.id, kind: m.kind, year: m.year, bound: m.bound, x, y: ym, what: m.what ?? "", note: m.note ?? "", place: m.place?.text ?? "", source: m.source ?? "" });
     });
     // One voyage per person: an emigration and an arrival within a year are the same crossing.
     const crossings: Moment[][] = [];

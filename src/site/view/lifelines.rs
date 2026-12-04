@@ -124,7 +124,10 @@ pub enum MomentKind {
 #[ts(export)]
 pub struct Moment {
     pub kind: MomentKind,
+    /// The year the record gives: for "BEF 1786" or "AFT 1786", 1786.
     pub year: i32,
+    /// The record dates it only before or after `year`.
+    pub bound: Option<Bound>,
     /// "Emigrated", "Arrived", "Military service", "Land".
     pub title: String,
     /// What the record says it was, for land and service: "160 acres", "Farm bought from ...".
@@ -137,6 +140,15 @@ pub struct Moment {
     pub cites: Vec<String>,
     /// Pictures of the ship, from the cited sources' images under `records/ships/`.
     pub pictures: Vec<Picture>,
+}
+
+/// A date that only bounds a moment: before or after its year.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Bound {
+    Before,
+    After,
 }
 
 /// A picture beside a bar: a ship, or an era's or event's image.

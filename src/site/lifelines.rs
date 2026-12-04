@@ -9,7 +9,7 @@ use super::person::link_label;
 use super::sources;
 use super::view::Label;
 use super::view::lifelines::{
-    Crop, History, Home, LifeEvent, LifePerson, LifePortrait, Lifelines, Moment, MomentKind,
+    Bound, Crop, History, Home, LifeEvent, LifePerson, LifePortrait, Lifelines, Moment, MomentKind,
     Outside, ParentLink, PhotoInfo, Picture, PictureKind, Place,
 };
 use crate::dates::year_range;
@@ -325,9 +325,19 @@ fn moments(
         let note = note.trim();
         let what = without_refs(&e.value);
         let what = what.trim();
+        // "BEF 1786" and "AFT 1786" are drawn at 1786, not across a century.
+        let date = e.text("DATE").trim().to_ascii_uppercase();
+        let (year, bound) = if date.starts_with("BEF") || date.starts_with("TO ") {
+            (years.high, Some(Bound::Before))
+        } else if date.starts_with("AFT") || (date.starts_with("FROM") && !date.contains(" TO ")) {
+            (years.low, Some(Bound::After))
+        } else {
+            (years.low, None)
+        };
         out.push(Moment {
             kind,
-            year: years.low,
+            year,
+            bound,
             title: title.to_owned(),
             what: (!what.is_empty() && kind != MomentKind::Voyage).then(|| what.to_owned()),
             note: (!note.is_empty()).then(|| note.to_owned()),

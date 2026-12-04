@@ -803,3 +803,27 @@ fn a_lifeline_takes_the_most_exact_of_a_death_and_a_burial() {
         some(eq("Lesja"))
     );
 }
+
+#[gtest]
+fn a_land_record_dated_before_a_year_sits_at_that_year() {
+    let tree = TREE.replace(
+        "0 @I2@ INDI\n1 NAME Hans Olsen /Fjeld/\n",
+        "0 @I2@ INDI\n1 NAME Hans Olsen /Fjeld/\n1 PROP The farm\n2 DATE BEF 14 FEB 1886\n1 PROP A meadow\n2 DATE AFT 1860\n",
+    );
+    let data = export_of(&tree, &BTreeMap::new()).unwrap();
+    let hans = data.lifelines.people.iter().find(|p| p.id == "I2").unwrap();
+    let year_of = |what: &str| {
+        hans.moments
+            .iter()
+            .find(|m| m.what.as_deref() == Some(what))
+            .map(|m| (m.year, m.bound))
+    };
+    expect_that!(
+        year_of("The farm"),
+        some(eq((1886, Some(view::lifelines::Bound::Before))))
+    );
+    expect_that!(
+        year_of("A meadow"),
+        some(eq((1860, Some(view::lifelines::Bound::After))))
+    );
+}
