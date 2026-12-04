@@ -786,3 +786,20 @@ fn each_ancestor_counts_the_fewest_links_outside_each_preset_on_any_path_to_the_
     // Not linked to the root at all.
     expect_that!(of("I5"), none());
 }
+
+#[gtest]
+fn a_lifeline_takes_the_most_exact_of_a_death_and_a_burial() {
+    let tree = TREE.replace(
+        "0 @I2@ INDI\n1 NAME Hans Olsen /Fjeld/\n",
+        "0 @I2@ INDI\n1 NAME Hans Olsen /Fjeld/\n1 DEAT\n2 DATE BEF 3 JUL 1896\n2 PLAC Lesja\n1 BURI\n2 DATE 16 MAR 1896\n",
+    );
+    let data = export_of(&tree, &BTreeMap::new()).unwrap();
+    let hans = data.lifelines.people.iter().find(|p| p.id == "I2").unwrap();
+    let died = hans.died.as_ref().unwrap();
+    expect_that!((died.low, died.high), eq((1896, 1896)));
+    // The burial gives no place; the death's is kept.
+    expect_that!(
+        died.place.as_ref().map(|p| p.text.as_str()),
+        some(eq("Lesja"))
+    );
+}

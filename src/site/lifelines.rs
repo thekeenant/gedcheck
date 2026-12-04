@@ -52,13 +52,19 @@ pub fn data(
                 label: link_label(famc, role),
             })
         };
+        // The most exact of the tags' dates ("BEF 1726" gives way to a burial on 16 March 1726),
+        // the earlier tag on a tie; its place, or the first place the others give.
         let event = |tags: &[&str]| -> Option<LifeEvent> {
-            let node = tags.iter().find_map(|t| rec.first(t))?;
-            let years = year_range(node.text("DATE"))?;
+            let nodes: Vec<&Node> = tags.iter().filter_map(|t| rec.first(t)).collect();
+            let (node, years) = nodes
+                .iter()
+                .filter_map(|n| Some((*n, year_range(n.text("DATE"))?)))
+                .min_by_key(|(_, y)| y.high - y.low)?;
             Some(LifeEvent {
                 low: years.low,
                 high: years.high,
-                place: place(node.text("PLAC")),
+                place: place(node.text("PLAC"))
+                    .or_else(|| nodes.iter().find_map(|n| place(n.text("PLAC")))),
             })
         };
         let (born, died, moments) = if living {

@@ -4214,7 +4214,7 @@
 			}
 			p.person.moments.forEach((m, mi) => {
 				if (m.kind === "voyage") return;
-				const ym = y(m.year) ?? 0;
+				const ym = y(Math.min(Math.max(m.year, p.span.from), p.span.to)) ?? 0;
 				const key = `${p.person.id}-${mi}`;
 				const shape = m.kind === "military" ? star(x, ym, Math.min(bar * 1.5, 6)) : field(x, ym, Math.min(bar * 1.3, 5));
 				const what = m.what ?? m.title;
@@ -4262,7 +4262,7 @@
 					v.people.push(p);
 					if (v.route === "") v.route = route;
 				}
-				push(1, `<g class="voyage-mark lod-1" data-voyage="${esc(key)}">${ship_(x, y(year) ?? 0, Math.min(bar * 1.4, 6))}</g>`);
+				push(1, `<g class="voyage-mark lod-1" data-voyage="${esc(key)}">${ship_(x, y(Math.min(Math.max(year, p.span.from), p.span.to)) ?? 0, Math.min(bar * 1.4, 6))}</g>`);
 			}
 		}
 		const taken = web ? [] : [

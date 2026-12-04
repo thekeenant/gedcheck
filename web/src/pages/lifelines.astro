@@ -10,7 +10,7 @@ import { posterFile, posterStyle, posterTree, posterVariants } from "../lib/life
 import { draw } from "../lib/lifelines/svg.ts";
 import { CHART_CSS } from "../lib/lifelines/theme.ts";
 import { DEFAULT_FILTER, filtered, labelsUsed, shownBy } from "../lib/lifelines/evidence.ts";
-import { webStyle, checkOutside } from "../lib/lifelines/webstyle.ts";
+import { webStyle, checkMarks, checkOutside } from "../lib/lifelines/webstyle.ts";
 
 const all = data.lifelines;
 checkOutside(all);
@@ -19,6 +19,12 @@ const style = webStyle(all);
 const lifelines = filtered(all, shownBy(all.root, all.people, DEFAULT_FILTER));
 const drawn = draw(lifelines, style, `class="ll" data-lod="1" role="img" aria-labelledby="ll-title" preserveAspectRatio="xMinYMin meet"`);
 const labels = labelsUsed(all.people);
+if (drawn.web) checkMarks(drawn.web);
+// Every filter draws the marks the same way; check the fullest drawing too.
+{
+  const everyone = draw(all, style, "").web;
+  if (everyone) checkMarks(everyone);
+}
 const web = JSON.stringify(drawn.web).replaceAll("<", "\\u003c");
 const files = posterVariants(all).map(({ poster: p, everything }) => {
   const s = posterStyle(posterTree(all, everything), p, "");
