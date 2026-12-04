@@ -107,6 +107,9 @@ compiled or unknown). A compiled source, such as someone's online tree, can be l
 but never cited: a story sentence that cites one stops the build. The rules are in
 [docs/EVIDENCE.md](docs/EVIDENCE.md) and the tags in [docs/GEDCOM.md](docs/GEDCOM.md).
 
+[docs/RESEARCH.md](docs/RESEARCH.md) is the research method itself: how to prove a link, file a
+record, write a page and find records quickly on the main archive sites.
+
 ## Privacy
 
 - **Living people.** A person with no death record counts as living unless their birth, or an
