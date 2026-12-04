@@ -99,14 +99,20 @@ fn event(node: Option<&Node>) -> Option<Event> {
     })
 }
 
-fn display_name(node: &Node) -> String {
+fn display_name(node: &Node, nicknames: bool) -> String {
     // A nickname (NAME.NICK) goes in double quotes after the given names, before the surname:
-    // `John /Smith/` with NICK Jack reads John "Jack" Smith.
+    // `John /Smith/` with NICK Jack reads John "Jack" Smith. Quotes already in the NICK are
+    // dropped so they are not doubled.
     let mut raw = node.text("NAME").to_owned();
     if let Some(nick) = node
         .first("NAME")
-        .map(|n| n.text("NICK"))
-        .filter(|n| !n.is_empty())
+        .map(|n| {
+            n.text("NICK")
+                .trim()
+                .trim_matches(['"', '\u{201c}', '\u{201d}'])
+                .trim()
+        })
+        .filter(|n| nicknames && !n.is_empty())
     {
         let at = raw.find('/').unwrap_or(raw.len());
         raw = format!("{} \"{nick}\" {}", raw[..at].trim_end(), &raw[at..]);
@@ -129,6 +135,11 @@ fn optional(value: &str) -> Option<String> {
 }
 
 pub fn build(records: &[Node]) -> Tree {
+    build_with(records, true)
+}
+
+/// The tree, with nicknames in names only when `nicknames` is set (`family.toml`).
+pub fn build_with(records: &[Node], nicknames: bool) -> Tree {
     let mut tree = Tree::default();
     for rec in records {
         let Some(xref) = rec.xref.clone() else {
@@ -143,7 +154,7 @@ pub fn build(records: &[Node]) -> Tree {
                     .or_else(|| rec.first("BAPM"));
                 let person = Person {
                     xref: xref.clone(),
-                    name: display_name(rec),
+                    name: display_name(rec, nicknames),
                     birth: event(birth),
                     death: event(rec.first("DEAT")),
                     burial: event(rec.first("BURI")),
@@ -177,5 +188,20 @@ mod nickname_tests {
             .unwrap();
         let tree = super::build(&recs);
         assert_eq!(tree.people["@I1@"].name, "John \"Jack\" Smith");
+    }
+
+    #[test]
+    fn quotes_in_a_nickname_are_not_doubled_and_nicknames_can_be_hidden() {
+        let recs =
+            crate::gedcom::parse("0 @I1@ INDI\n1 NAME John /Smith/\n2 NICK \"Old John\"\n0 TRLR\n")
+                .unwrap();
+        assert_eq!(
+            super::build(&recs).people["@I1@"].name,
+            "John \"Old John\" Smith"
+        );
+        assert_eq!(
+            super::build_with(&recs, false).people["@I1@"].name,
+            "John Smith"
+        );
     }
 }

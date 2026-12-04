@@ -29,6 +29,7 @@ url = "https://family.example/"        # canonical links and the sitemap; ends i
 root = "@I1@"                          # the person ancestor numbers count from
 # Phrases in which a page may name a compiled online tree such as Geni (an image credit).
 compiled_tree_credits = []
+nicknames = true                       # show NAME.NICK in quotes; false if NICK holds other notes
 
 [gedcom]
 submitter = "Example family history"   # optional; the site title when absent

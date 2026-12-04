@@ -30,6 +30,14 @@ pub struct Site {
     /// credit and link of an image found there. Every other mention fails the build.
     #[serde(default)]
     pub compiled_tree_credits: Vec<String>,
+    /// Whether a nickname (`NAME.NICK`) is shown in quotes in a person's name. Turn it off for a
+    /// tree whose NICK fields hold other things, as trees imported from some sites do.
+    #[serde(default = "shown")]
+    pub nicknames: bool,
+}
+
+fn shown() -> bool {
+    true
 }
 
 #[derive(Debug, Default, Deserialize)]

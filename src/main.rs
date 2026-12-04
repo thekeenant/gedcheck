@@ -386,7 +386,7 @@ fn write_export(
     family: &config::Family,
 ) -> anyhow::Result<String> {
     let inputs = read_inputs(gedcom, site_dir, research, family)?;
-    let tree = tree::build(&inputs.records);
+    let tree = tree::build_with(&inputs.records, family.site.nicknames);
     let regions = inputs.region_refs(family);
     let opts = inputs.options(year, family, &regions);
     let info = site::view::SiteInfo {
@@ -417,7 +417,7 @@ fn check_built_site(
     family: &config::Family,
 ) -> anyhow::Result<String> {
     let records = read(gedcom)?;
-    let tree = tree::build(&records);
+    let tree = tree::build_with(&records, family.site.nicknames);
     let header_path = site.join("partials").join("header.html");
     let header = std::fs::read_to_string(&header_path)
         .with_context(|| format!("reading {}", header_path.display()))?;
