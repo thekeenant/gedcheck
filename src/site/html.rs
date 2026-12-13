@@ -80,8 +80,30 @@ pub fn seo_tags(html: &str, url: &str, site_title: &str) -> String {
     html.replacen("</head>", &format!("{tags}</head>"), 1)
 }
 
+/// Marks a page `noindex, nofollow` so search engines drop it from results once crawled. A page
+/// that already has a robots meta tag, or has no `</head>`, comes back unchanged.
+pub fn noindex_tag(html: &str) -> String {
+    if html.contains("name=\"robots\"") || !html.contains("</head>") {
+        return html.to_owned();
+    }
+    html.replacen(
+        "</head>",
+        "  <meta name=\"robots\" content=\"noindex, nofollow\">\n</head>",
+        1,
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn non_indexed_pages_get_noindex_once() {
+        let page = "<head>\n  <title>Person</title>\n</head><body></body>";
+        let out = super::noindex_tag(page);
+        assert!(out.contains("<meta name=\"robots\" content=\"noindex, nofollow\">"));
+        assert_eq!(super::noindex_tag(&out), out);
+        let living = "<head>\n  <meta name=\"robots\" content=\"noindex\">\n</head>";
+        assert_eq!(super::noindex_tag(living), living);
+    }
     #[test]
     fn pages_get_a_canonical_link_and_preview_tags_once() {
         let page = "<head>\n  <title>Anna Tollefsrud (1898–1988) · Example Family History</title>\n  <meta name=\"description\" content=\"Anna &amp; co\">\n</head><body></body>";

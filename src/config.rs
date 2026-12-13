@@ -34,10 +34,10 @@ pub struct Site {
     /// tree whose NICK fields hold other things, as trees imported from some sites do.
     #[serde(default = "shown")]
     pub nicknames: bool,
-    /// The only pages search engines may crawl, relative to the site folder. `robots.txt`
-    /// allows these (and the stylesheet and images they need) and blocks everything else,
-    /// so person pages, records and the tree stay out of search results. The sitemap lists
-    /// only these pages.
+    /// The only pages search engines should index, relative to the site folder. Every other
+    /// HTML page gets `<meta name="robots" content="noindex, nofollow">` while `robots.txt`
+    /// allows crawling so search engines can read the `noindex` tag and drop those pages from
+    /// results. The sitemap lists only these pages.
     #[serde(default = "home_and_about")]
     pub indexed: Vec<String>,
 }
