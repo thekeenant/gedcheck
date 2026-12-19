@@ -179,13 +179,13 @@ pub fn living_full_names(tree: &Tree, this_year: i32) -> Vec<String> {
         .people
         .values()
         .filter(|p| !is_living(p, tree, this_year))
-        .map(|p| p.name.trim())
+        .flat_map(Person::names)
         .collect();
     let mut names: Vec<String> = tree
         .people
         .values()
         .filter(|p| is_living(p, tree, this_year))
-        .map(|p| p.name.trim())
+        .flat_map(Person::names)
         .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
         .map(str::to_owned)
         .collect();
@@ -406,6 +406,16 @@ mod tests {
             contains_substring("Survived by Mrs. Living and Anna Old.")
         );
         expect_that!(out, not(contains_substring("Per Example")));
+    }
+
+    #[gtest]
+    fn hide_living_names_takes_out_a_married_name() {
+        let text = "0 @I1@ INDI\n1 NAME Kari Ann /Example/\n2 _MARNM Sample\n1 BIRT\n2 DATE 1960\n\
+                    0 @S1@ SOUR\n1 NOTE Survived by Kari Ann (Lars) Sample.\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        let out = gedcom::serialize(&hide_living_names(&records, &tree, 2026));
+        expect_that!(out, contains_substring("Survived by Living."));
     }
 
     #[gtest]

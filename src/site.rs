@@ -657,12 +657,12 @@ fn check_living_names(pages: &[Page], tree: &Tree, living: &BTreeSet<&str>) -> R
         .people
         .values()
         .filter(|p| !living.contains(p.xref.as_str()))
-        .map(|p| p.name.as_str())
+        .flat_map(crate::tree::Person::names)
         .collect();
     let names: BTreeSet<&str> = living
         .iter()
         .filter_map(|x| tree.people.get(*x))
-        .map(|p| p.name.trim())
+        .flat_map(crate::tree::Person::names)
         .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
         .filter(|n| *n != crate::privacy::LIVING_NAME)
         .collect();

@@ -24,9 +24,16 @@ pub struct Person {
     pub has_death_record: bool,
     pub parent_families: Vec<String>,
     pub spouse_families: Vec<String>,
+    /// The name with a married surname (NAME._MARNM) in place of the birth surname.
+    pub married_names: Vec<String>,
 }
 
 impl Person {
+    /// The display name, then any married names.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.name.trim()).chain(self.married_names.iter().map(String::as_str))
+    }
+
     pub fn born(&self) -> Option<YearRange> {
         self.birth.as_ref().and_then(|e| e.years)
     }
@@ -126,6 +133,29 @@ fn display_name(node: &Node, nicknames: bool) -> String {
     }
 }
 
+/// Given names with each married surname: `Kari /Example/` with _MARNM Sample is Kari Sample.
+fn married_names(node: &Node) -> Vec<String> {
+    let Some(name) = node.first("NAME") else {
+        return Vec::new();
+    };
+    let given = name
+        .value
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if given.is_empty() {
+        return Vec::new();
+    }
+    name.all("_MARNM")
+        .map(|m| m.value.trim())
+        .filter(|m| !m.is_empty())
+        .map(|m| format!("{given} {m}"))
+        .collect()
+}
+
 fn values(node: &Node, tag: &str) -> Vec<String> {
     node.all(tag).map(|n| n.value.clone()).collect()
 }
@@ -161,6 +191,7 @@ pub fn build_with(records: &[Node], nicknames: bool) -> Tree {
                     has_death_record: rec.first("DEAT").is_some() || rec.first("BURI").is_some(),
                     parent_families: values(rec, "FAMC"),
                     spouse_families: values(rec, "FAMS"),
+                    married_names: married_names(rec),
                 };
                 tree.people.insert(xref, person);
             }
