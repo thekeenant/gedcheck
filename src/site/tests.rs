@@ -845,6 +845,12 @@ fn no_page_names_a_living_person_unless_someone_dead_shared_the_name() {
         err(contains_substring("names a living person: Ola Example"))
     );
     // Per Example (1801–1870) is the page's own subject, so his name is fine.
-    expect_that!(check_living_names(&[page("<p>Per Example</p>")], &tree, &living), ok(anything()));
-    expect_that!(check_living_names(&[page("<p>Living</p>")], &tree, &living), ok(anything()));
+    expect_that!(
+        check_living_names(&[page("<p>Per Example</p>")], &tree, &living),
+        ok(anything())
+    );
+    expect_that!(
+        check_living_names(&[page("<p>Living</p>")], &tree, &living),
+        ok(anything())
+    );
 }

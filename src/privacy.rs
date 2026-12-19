@@ -194,12 +194,64 @@ pub fn living_full_names(tree: &Tree, this_year: i32) -> Vec<String> {
     names
 }
 
-/// `text` with every name in `names` replaced by LIVING_NAME.
+/// Where `name` appears in `text`: as written, or the way obituaries write a married couple,
+/// with the spouse in brackets between given name and surname ("Kari (Lars) Example" for Kari
+/// Example). Spans are byte ranges, in order, not overlapping.
+pub fn name_spans(text: &str, name: &str) -> Vec<(usize, usize)> {
+    let mut spans: Vec<(usize, usize)> = text
+        .match_indices(name)
+        .map(|(i, m)| (i, i + m.len()))
+        .collect();
+    let words: Vec<&str> = name.split_whitespace().collect();
+    if let (Some(first), Some(last)) = (words.first(), words.last()) {
+        let given = words[..words.len() - 1].join(" ");
+        let starts_word = |i: usize| {
+            text[..i]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric())
+        };
+        let ends_word = |i: usize| {
+            text[i..]
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_alphanumeric())
+        };
+        for lead in [given.as_str(), first] {
+            for (i, _) in text.match_indices(&format!("{lead} (")) {
+                let open = i + lead.len() + 1;
+                let Some(close) = text[open + 1..].find(')').map(|c| open + 1 + c) else {
+                    continue;
+                };
+                let inside = &text[open + 1..close];
+                if inside.len() > 40 || inside.contains('(') || !starts_word(i) {
+                    continue;
+                }
+                let rest =
+                    close + 1 + (text[close + 1..].len() - text[close + 1..].trim_start().len());
+                if text[rest..].starts_with(last) && ends_word(rest + last.len()) {
+                    spans.push((i, rest + last.len()));
+                }
+            }
+        }
+    }
+    spans.sort_unstable();
+    let mut kept: Vec<(usize, usize)> = Vec::new();
+    for s in spans {
+        if kept.last().is_none_or(|k| s.0 >= k.1) {
+            kept.push(s);
+        }
+    }
+    kept
+}
+
+/// `text` with every name in `names` replaced by LIVING_NAME, bracketed spouses included.
 pub fn redact_text(text: &str, names: &[&str]) -> String {
     let mut out = text.to_owned();
     for name in names {
-        if out.contains(name) {
-            out = out.replace(name, LIVING_NAME);
+        let spans = name_spans(&out, name);
+        for (start, end) in spans.into_iter().rev() {
+            out.replace_range(start..end, LIVING_NAME);
         }
     }
     out
@@ -209,7 +261,11 @@ pub fn redact_text(text: &str, names: &[&str]) -> String {
 fn redact_names(node: &Node, names: &[&str]) -> Node {
     Node {
         value: redact_text(&node.value, names),
-        children: node.children.iter().map(|c| redact_names(c, names)).collect(),
+        children: node
+            .children
+            .iter()
+            .map(|c| redact_names(c, names))
+            .collect(),
         ..node.clone()
     }
 }
@@ -328,7 +384,11 @@ mod tests {
             .collect();
         expect_that!(living.is_empty(), eq(false));
         for (xref, person) in &renamed.people {
-            let want = if living.contains(&xref) { LIVING_NAME } else { tree.people[xref].name.as_str() };
+            let want = if living.contains(&xref) {
+                LIVING_NAME
+            } else {
+                tree.people[xref].name.as_str()
+            };
             expect_that!(person.name.as_str(), eq(want), "{xref}");
         }
     }
@@ -341,8 +401,27 @@ mod tests {
         let records = gedcom::parse(text).unwrap();
         let tree = tree::build(&records);
         let out = gedcom::serialize(&hide_living_names(&records, &tree, 2026));
-        expect_that!(out, contains_substring("Survived by Mrs. Living and Anna Old."));
+        expect_that!(
+            out,
+            contains_substring("Survived by Mrs. Living and Anna Old.")
+        );
         expect_that!(out, not(contains_substring("Per Example")));
+    }
+
+    #[gtest]
+    fn redact_text_catches_a_bracketed_spouse() {
+        let names = ["Kari Ann Example", "Per Sample"];
+        expect_that!(
+            redact_text(
+                "Mrs. Per (Anna) Sample and Kari Ann (Lars) Example, Kari (Lars) Example",
+                &names
+            ),
+            eq("Mrs. Living and Living, Living")
+        );
+        expect_that!(
+            redact_text("Kari (Lars) Examples", &names),
+            eq("Kari (Lars) Examples")
+        );
     }
 
     #[gtest]

@@ -66,7 +66,11 @@ pub struct Reading {
 impl Scans {
     /// Every transcription, translation and title passed through `f`, as for taking out living names.
     pub fn map_texts(&mut self, f: impl Fn(&str) -> String) {
-        for r in self.readings.values_mut().chain(self.by_folder.values_mut()) {
+        for r in self
+            .readings
+            .values_mut()
+            .chain(self.by_folder.values_mut())
+        {
             r.transcription = f(&r.transcription);
             r.translation = f(&r.translation);
         }

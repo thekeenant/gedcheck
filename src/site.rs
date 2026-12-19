@@ -671,7 +671,7 @@ fn check_living_names(pages: &[Page], tree: &Tree, living: &BTreeSet<&str>) -> R
         .flat_map(|page| {
             names
                 .iter()
-                .filter(|n| page.html.contains(**n))
+                .filter(|n| !crate::privacy::name_spans(&page.html, n).is_empty())
                 .map(move |name| format!("{} names a living person: {name}", page.path))
         })
         .collect();
