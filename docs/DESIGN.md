@@ -10,6 +10,11 @@ traditional). Colors and type as CSS custom properties, light and dark.
   children. Tapping a card moves there; the address keeps the person (`family.html#I...`).
 - **Fan chart**: five generations of ancestors, each segment coloured by the weakest link on the
   way, on the family view and every person page. Shows at a glance where the tree is solid.
+- **Embedded fan chart** (`embed/fan.html?person=I12&theme=dark`): the same chart with no header
+  or footer, for another website's iframe. `theme` is optional. Its links open the full pages in
+  a new tab, and it posts `{ gedcheckEmbed: "fan", person, height }` to the parent so the frame
+  can fit it. It reads the same privacy-filtered `people.json`, so it shows nothing the site
+  does not.
 - **Search**: a box in every page header goes to the People index, which filters as you type
   and opens the page when one person matches. The family view has its own finder. Both match
   by the search key in `assets/names.js`, so other spellings of a name are found too (Fjeld,
