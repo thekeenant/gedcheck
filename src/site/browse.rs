@@ -69,8 +69,6 @@ pub fn people(site: &Site<'_>) -> Vec<Entry> {
         };
         if site.living.contains(xref.as_str()) {
             entry.lv = Some(Yes);
-            let detail = site.living_detail(xref);
-            entry.y = Some(detail).filter(|d| d != "living");
             entry.pg = site.family.contains(xref.as_str()).then_some(Yes);
         } else {
             entry.y = Some(years(person)).filter(|y| !y.is_empty());

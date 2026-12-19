@@ -153,13 +153,13 @@ fn card(site: &Site<'_>, xref: &str) -> Card {
         return Card::Family {
             file: file_name(xref),
             name: person.name.clone(),
-            detail: site.living_detail(xref),
+            detail: super::LIVING_DETAIL.to_owned(),
         };
     }
     if site.living.contains(xref) {
         return Card::Living {
             name: person.name.clone(),
-            detail: site.living_detail(xref),
+            detail: super::LIVING_DETAIL.to_owned(),
         };
     }
     // Living people never show a photo; everyone else shows their portrait when there is one.
@@ -360,7 +360,7 @@ pub fn living(site: &Site<'_>, rec: &Node) -> LivingPage {
         file: file_name(xref),
         name,
         // The person the site is compiled for also shows the birth year they agreed to.
-        detail: site.living_detail(xref),
+        detail: super::LIVING_DETAIL.to_owned(),
         groups,
     }
 }

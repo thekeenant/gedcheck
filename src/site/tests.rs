@@ -151,7 +151,7 @@ fn exports_pages_for_the_dead_only_with_labels_numbers_and_flags() {
         "\"what\":\"Died\",\"date\":\"22 November 1898\",\"place\":\"\",\"cites\":{\"kind\":\"needed\"}",
         "\"file\":\"I3.html\",\"name\":\"Lars Fjeild\",\"years\":\"1794–bef. 1810\",\"picture\":null},\"label\":\"supported\"",
         // The person the site is compiled for shows with only a birth year.
-        "{\"kind\":\"family\",\"file\":\"I1.html\",\"name\":\"Ola Example\",\"detail\":\"born 1990\"}",
+        "{\"kind\":\"family\",\"file\":\"I1.html\",\"name\":\"Ola Example\",\"detail\":\"living\"}",
         "{\"kind\":\"family\",\"file\":\"I4.html\",\"name\":\"Anna Fjeld\",\"detail\":\"living\"}",
         "\"title\":\"Emigration register, 1855\",\"sourcePage\":\"source-SR1.html\"",
         "\"recordText\":\"Age 25.\"",
@@ -197,7 +197,7 @@ fn exports_pages_for_the_dead_only_with_labels_numbers_and_flags() {
                 "{\"id\":\"I4\",\"n\":\"Anna Fjeld\",\"lv\":1,\"pg\":1,\"f\":[\"I2\",\"open\"]}"
             ),
             contains_substring(
-                "{\"id\":\"I1\",\"n\":\"Ola Example\",\"lv\":1,\"y\":\"born 1990\",\"pg\":1,\"f\":[\"I2\",\"open\"]}"
+                "{\"id\":\"I1\",\"n\":\"Ola Example\",\"lv\":1,\"pg\":1,\"f\":[\"I2\",\"open\"]}"
             ),
             contains_substring("\"f\":[\"I3\",\"supported\"]")
         ]
@@ -207,7 +207,7 @@ fn exports_pages_for_the_dead_only_with_labels_numbers_and_flags() {
         search,
         all![
             contains_substring(
-                "{\"k\":\"p\",\"n\":\"Ola Example\",\"s\":\"born 1990\",\"u\":\"people/I1.html\"}"
+                "{\"k\":\"p\",\"n\":\"Ola Example\",\"s\":\"living\",\"u\":\"people/I1.html\"}"
             ),
             contains_substring(
                 "{\"k\":\"p\",\"n\":\"Anna Fjeld\",\"s\":\"living\",\"u\":\"people/I4.html\"}"
@@ -245,7 +245,7 @@ fn immediate_family_gets_a_name_and_links_only_page() {
     expect_that!(
         root,
         all![
-            contains_substring("\"detail\":\"born 1990\""),
+            contains_substring("\"detail\":\"living\""),
             not(contains_substring("April")),
             contains_substring("\"file\":\"I4.html\"")
         ]
@@ -825,5 +825,32 @@ fn a_land_record_dated_before_a_year_sits_at_that_year() {
     expect_that!(
         year_of("A meadow"),
         some(eq((1860, Some(view::lifelines::Bound::After))))
+    );
+}
+
+#[gtest]
+fn no_page_names_a_living_person_unless_someone_dead_shared_the_name() {
+    let text = "0 @I1@ INDI\n1 NAME Ola /Example/\n1 BIRT\n2 DATE 1990\n\
+                0 @I2@ INDI\n1 NAME Per /Example/\n1 BIRT\n2 DATE 1988\n\
+                0 @I3@ INDI\n1 NAME Per /Example/\n1 BIRT\n2 DATE 1801\n1 DEAT\n2 DATE 1870\n";
+    let records = gedcom::parse(text).unwrap();
+    let tree = tree::build(&records);
+    let living: BTreeSet<&str> = ["@I1@", "@I2@"].into();
+    let page = |html: &str| Page {
+        path: "people/I3.html".to_owned(),
+        html: html.to_owned(),
+    };
+    expect_that!(
+        check_living_names(&[page("<p>Ola Example</p>")], &tree, &living),
+        err(contains_substring("names a living person: Ola Example"))
+    );
+    // Per Example (1801–1870) is the page's own subject, so his name is fine.
+    expect_that!(
+        check_living_names(&[page("<p>Per Example</p>")], &tree, &living),
+        ok(anything())
+    );
+    expect_that!(
+        check_living_names(&[page("<p>Living</p>")], &tree, &living),
+        ok(anything())
     );
 }

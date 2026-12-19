@@ -1,0 +1,42 @@
+---
+// A person's ancestor fan chart alone, for showing inside another website:
+//   <iframe src="https://example.org/embed/fan.html?person=I12&theme=dark" allow="fullscreen">
+// `person` is the id from the person's page address; `theme` (light or dark) is optional and
+// otherwise follows the reader's device (embed.ts). The chart is the person page's (family.ts,
+// which reads `person` from the address on this page), drawn from the same privacy-filtered
+// people.json, so it shows nothing the site does not. Its links open the full pages in a new
+// tab, and embed.ts tells the embedding site the page's height so the frame can fit it.
+import { escapeHtml, rootFor, stamp } from "../../lib/page.ts";
+import { data } from "../../lib/data.ts";
+
+const path = "embed/fan.html";
+const root = rootFor(path);
+const asset = (file: string): string => stamp(`${root}${file}"`).slice(0, -1);
+const title = `Ancestor chart · ${data.site.title}`;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title}</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href={asset("style.css")}>
+  <base target="_blank">
+  <style>
+    body { background: transparent; }
+    .embed { padding: 8px 12px 4px; }
+    .embed .fan-frame { max-width: none; }
+    .embed .hatnote { padding-left: 0; font-size: 0.85em; }
+  </style>
+  <script is:inline src={asset("assets/embed.js")}></script>
+</head>
+<body>
+<div class="embed">
+  <div id="fan" class="fan-frame" data-person-query><p class="hatnote">Loading the chart…</p></div>
+  <p class="hatnote">Coloured by the weakest link on the way: <span class="label label-proven">proven</span> <span class="label label-supported">supported</span> <span class="label label-traditional">traditional</span> <span class="label label-open">open</span>. Tap an ancestor to open their page. From <a id="from" href={`${root}index.html`}><Fragment set:html={escapeHtml(data.site.title)} /></a>.</p>
+</div>
+<script is:inline src={asset("assets/family.js")} data-root={root}></script>
+</body>
+</html>

@@ -39,9 +39,17 @@ fn estimated_birth(person: &Person, tree: &Tree) -> Option<i32> {
         .flat_map(|p| [p.father, p.mother])
         .flatten()
         .filter_map(|p| p.born().map(|b| b.low + GENERATION));
-    let from_children = tree
-        .children_of(person)
-        .filter_map(|c| c.born().map(|b| b.low - GENERATION));
+    // A child's birth, or failing that their wedding, which puts their birth MARRIAGE_AGE years
+    // earlier: the father of an 1851 bride was not born in this century.
+    let from_children = tree.children_of(person).filter_map(|c| {
+        let born = c.born().map(|b| b.low).or_else(|| {
+            c.spouse_families
+                .iter()
+                .filter_map(|f| tree.families.get(f)?.married.map(|m| m.low - MARRIAGE_AGE))
+                .min()
+        });
+        born.map(|b| b - GENERATION)
+    });
     // A marriage puts the birth at least MARRIAGE_AGE years before it.
     let from_marriages = person
         .spouse_families
@@ -112,6 +120,153 @@ fn filter_record(rec: &Node, tags: &[&str]) -> Node {
     Node {
         children,
         ..rec.clone()
+    }
+}
+
+/// What the site shows for a living person's name, everywhere: pages, charts, search.
+pub const LIVING_NAME: &str = "Living";
+
+/// The records with every living person's names replaced by "Living": the site names no one who
+/// may be alive, the immediate family included, since names, a maiden name above all, are the
+/// answers to security questions. Their family links stay, so the tree still joins up.
+pub fn hide_living_names(records: &[Node], tree: &Tree, this_year: i32) -> Vec<Node> {
+    let living_names = living_full_names(tree, this_year);
+    let living_names: Vec<&str> = living_names.iter().map(String::as_str).collect();
+    let redact = |node: &Node| redact_names(node, &living_names);
+    records
+        .iter()
+        .map(redact)
+        .map(|rec| {
+            let living = rec.tag == "INDI"
+                && rec
+                    .xref
+                    .as_deref()
+                    .and_then(|x| tree.people.get(x))
+                    .is_some_and(|p| is_living(p, tree, this_year));
+            if !living {
+                return rec.clone();
+            }
+            let mut named = false;
+            let mut children = Vec::new();
+            for c in &rec.children {
+                match c.tag.as_str() {
+                    // One name, with no parts that could spell the real one.
+                    "NAME" if !named => {
+                        named = true;
+                        children.push(Node {
+                            value: format!("{LIVING_NAME} //"),
+                            children: Vec::new(),
+                            ..c.clone()
+                        });
+                    }
+                    "NAME" | "NICK" | "_MARNM" | "ALIA" | "NOTE" => {}
+                    _ => children.push(c.clone()),
+                }
+            }
+            Node {
+                children,
+                ..rec.clone()
+            }
+        })
+        .collect()
+}
+
+/// Full names of the living, longest first, to take out of quoted text too ("Mrs. Milford
+/// Forwood" in an obituary). A name someone who has died also had stays: the text may well be
+/// about them. One-word names are too common to tell apart.
+pub fn living_full_names(tree: &Tree, this_year: i32) -> Vec<String> {
+    let dead: BTreeSet<&str> = tree
+        .people
+        .values()
+        .filter(|p| !is_living(p, tree, this_year))
+        .flat_map(Person::names)
+        .collect();
+    let mut names: Vec<String> = tree
+        .people
+        .values()
+        .filter(|p| is_living(p, tree, this_year))
+        .flat_map(Person::names)
+        .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
+        .map(str::to_owned)
+        .collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    names.dedup();
+    names
+}
+
+/// Where `name` appears in `text`: as written, or the way obituaries write a married couple,
+/// with the spouse in brackets between given name and surname ("Kari (Lars) Example" for Kari
+/// Example). Spans are byte ranges, in order, not overlapping.
+pub fn name_spans(text: &str, name: &str) -> Vec<(usize, usize)> {
+    let mut spans: Vec<(usize, usize)> = text
+        .match_indices(name)
+        .map(|(i, m)| (i, i + m.len()))
+        .collect();
+    let words: Vec<&str> = name.split_whitespace().collect();
+    if let (Some(first), Some(last)) = (words.first(), words.last()) {
+        let given = words[..words.len() - 1].join(" ");
+        let starts_word = |i: usize| {
+            text[..i]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !c.is_alphanumeric())
+        };
+        let ends_word = |i: usize| {
+            text[i..]
+                .chars()
+                .next()
+                .is_none_or(|c| !c.is_alphanumeric())
+        };
+        for lead in [given.as_str(), first] {
+            for (i, _) in text.match_indices(&format!("{lead} (")) {
+                let open = i + lead.len() + 1;
+                let Some(close) = text[open + 1..].find(')').map(|c| open + 1 + c) else {
+                    continue;
+                };
+                let inside = &text[open + 1..close];
+                if inside.len() > 40 || inside.contains('(') || !starts_word(i) {
+                    continue;
+                }
+                let rest =
+                    close + 1 + (text[close + 1..].len() - text[close + 1..].trim_start().len());
+                if text[rest..].starts_with(last) && ends_word(rest + last.len()) {
+                    spans.push((i, rest + last.len()));
+                }
+            }
+        }
+    }
+    spans.sort_unstable();
+    let mut kept: Vec<(usize, usize)> = Vec::new();
+    for s in spans {
+        if kept.last().is_none_or(|k| s.0 >= k.1) {
+            kept.push(s);
+        }
+    }
+    kept
+}
+
+/// `text` with every name in `names` replaced by LIVING_NAME, bracketed spouses included.
+pub fn redact_text(text: &str, names: &[&str]) -> String {
+    let mut out = text.to_owned();
+    for name in names {
+        let spans = name_spans(&out, name);
+        for (start, end) in spans.into_iter().rev() {
+            out.replace_range(start..end, LIVING_NAME);
+        }
+    }
+    out
+}
+
+/// `node` with every name in `names` replaced by LIVING_NAME in its text and its children's.
+fn redact_names(node: &Node, names: &[&str]) -> Node {
+    Node {
+        value: redact_text(&node.value, names),
+        children: node
+            .children
+            .iter()
+            .map(|c| redact_names(c, names))
+            .collect(),
+        ..node.clone()
     }
 }
 
@@ -214,6 +369,80 @@ mod tests {
         ] {
             expect_that!(out, not(contains_substring(hidden)), "{hidden}");
         }
+    }
+
+    #[gtest]
+    fn hide_living_names_renames_only_the_living() {
+        let records = gedcom::parse(SAMPLE).unwrap();
+        let tree = tree::build(&records);
+        let renamed = tree::build(&hide_living_names(&records, &tree, 2026));
+        let living: Vec<&String> = tree
+            .people
+            .values()
+            .filter(|p| is_living(p, &tree, 2026))
+            .map(|p| &p.xref)
+            .collect();
+        expect_that!(living.is_empty(), eq(false));
+        for (xref, person) in &renamed.people {
+            let want = if living.contains(&xref) {
+                LIVING_NAME
+            } else {
+                tree.people[xref].name.as_str()
+            };
+            expect_that!(person.name.as_str(), eq(want), "{xref}");
+        }
+    }
+
+    #[gtest]
+    fn hide_living_names_takes_living_names_out_of_record_text() {
+        let text = "0 @I1@ INDI\n1 NAME Per /Example/\n1 BIRT\n2 DATE 1990\n\
+                    0 @I2@ INDI\n1 NAME Anna /Old/\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1920\n\
+                    0 @S1@ SOUR\n1 NOTE Survived by Mrs. Per Example and Anna Old.\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        let out = gedcom::serialize(&hide_living_names(&records, &tree, 2026));
+        expect_that!(
+            out,
+            contains_substring("Survived by Mrs. Living and Anna Old.")
+        );
+        expect_that!(out, not(contains_substring("Per Example")));
+    }
+
+    #[gtest]
+    fn hide_living_names_takes_out_a_married_name() {
+        let text = "0 @I1@ INDI\n1 NAME Kari Ann /Example/\n2 _MARNM Sample\n1 BIRT\n2 DATE 1960\n\
+                    0 @S1@ SOUR\n1 NOTE Survived by Kari Ann (Lars) Sample.\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        let out = gedcom::serialize(&hide_living_names(&records, &tree, 2026));
+        expect_that!(out, contains_substring("Survived by Living."));
+    }
+
+    #[gtest]
+    fn redact_text_catches_a_bracketed_spouse() {
+        let names = ["Kari Ann Example", "Per Sample"];
+        expect_that!(
+            redact_text(
+                "Mrs. Per (Anna) Sample and Kari Ann (Lars) Example, Kari (Lars) Example",
+                &names
+            ),
+            eq("Mrs. Living and Living, Living")
+        );
+        expect_that!(
+            redact_text("Kari (Lars) Examples", &names),
+            eq("Kari (Lars) Examples")
+        );
+    }
+
+    #[gtest]
+    fn parent_of_a_child_married_long_ago_is_not_living() {
+        let text = "0 @P@ INDI\n1 NAME Lars /Old/\n1 FAMS @F1@\n\
+                    0 @C@ INDI\n1 NAME Kari /Old/\n1 FAMC @F1@\n1 FAMS @F2@\n\
+                    0 @F1@ FAM\n1 HUSB @P@\n1 CHIL @C@\n\
+                    0 @F2@ FAM\n1 WIFE @C@\n1 MARR\n2 DATE 1851\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        expect_that!(is_living(&tree.people["@P@"], &tree, 2026), eq(false));
     }
 
     #[gtest]

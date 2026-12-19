@@ -81,8 +81,8 @@ struct Site<'a> {
     /// person the site is compiled for, their parents and their brothers and sisters.
     family: BTreeSet<&'a str>,
     ahnentafel: BTreeMap<String, Vec<u128>>,
-    /// The person the site is compiled for. Shown like a living person, with a birth year
-    ///, so the relationship finder can start from them.
+    /// The person the site is compiled for. Shown like any living person, so the relationship
+    /// finder can start from them.
     root: &'a str,
     scans: &'a scans::Scans,
     /// People no chain of parent, child or spouse links joins to the root: possible relatives
@@ -183,22 +183,6 @@ fn years(person: &Person) -> String {
 }
 
 impl Site<'_> {
-    /// What a living person shows beside their name: "living", or for the person the site is
-    /// compiled for, the birth year they agreed to show.
-    fn living_detail(&self, xref: &str) -> String {
-        if xref == self.root
-            && let Some(year) = self
-                .tree
-                .people
-                .get(xref)
-                .and_then(Person::born)
-                .filter(|r| r.low == r.high)
-        {
-            return format!("born {}", year.low);
-        }
-        "living".to_owned()
-    }
-
     /// A person's name, linked to their page unless they are living, with their years.
     fn link(&self, xref: &str) -> String {
         self.link_in(xref, "")
@@ -598,6 +582,10 @@ fn person_view(
     person::page(site, rec, story, open).map_err(|e| format!("{xref}: {e}"))
 }
 
+/// What a living person shows beside their name. No years: the person the site is compiled for
+/// is shown like everyone else alive.
+const LIVING_DETAIL: &str = "living";
+
 /// Who counts as living in `year`, and the living people of the root's immediate family, whose
 /// pages carry a name and links only.
 fn living_and_family<'a>(
@@ -657,8 +645,41 @@ pub fn check_built(
         })
         .collect();
     check(&generated, &living, &family, checks.compiled_tree_credits)?;
+    check_living_names(&generated, tree, &living)?;
     check_nav(pages, checks.header)?;
     check_links(&generated, checks.top_files)
+}
+
+/// No page names a living person. A name someone who has died also had is allowed: the page is
+/// about them. One-word names are too common to tell apart, so only full names are checked.
+fn check_living_names(pages: &[Page], tree: &Tree, living: &BTreeSet<&str>) -> Result<(), String> {
+    let dead: BTreeSet<&str> = tree
+        .people
+        .values()
+        .filter(|p| !living.contains(p.xref.as_str()))
+        .flat_map(crate::tree::Person::names)
+        .collect();
+    let names: BTreeSet<&str> = living
+        .iter()
+        .filter_map(|x| tree.people.get(*x))
+        .flat_map(crate::tree::Person::names)
+        .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
+        .filter(|n| *n != crate::privacy::LIVING_NAME)
+        .collect();
+    let found: Vec<String> = pages
+        .iter()
+        .flat_map(|page| {
+            names
+                .iter()
+                .filter(|n| !crate::privacy::name_spans(&page.html, n).is_empty())
+                .map(move |name| format!("{} names a living person: {name}", page.path))
+        })
+        .collect();
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(found.join("\n"))
+    }
 }
 
 /// What every page builder looks up: the tree indexed, and who is living, family or unlinked.

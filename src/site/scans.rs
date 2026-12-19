@@ -63,6 +63,32 @@ pub struct Reading {
     pub translation: String,
 }
 
+impl Scans {
+    /// Every transcription, translation and title passed through `f`, as for taking out living names.
+    pub fn map_texts(&mut self, f: impl Fn(&str) -> String) {
+        for r in self
+            .readings
+            .values_mut()
+            .chain(self.by_folder.values_mut())
+        {
+            r.transcription = f(&r.transcription);
+            r.translation = f(&r.translation);
+        }
+        let scans = self
+            .by_source
+            .values_mut()
+            .flatten()
+            .chain(self.portraits.values_mut())
+            .chain(self.photos.values_mut().flatten());
+        for scan in scans {
+            scan.title = f(&scan.title);
+        }
+        for doc in self.documents.values_mut().flatten() {
+            doc.title = f(&doc.title);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Scans {
     by_source: BTreeMap<String, Vec<Scan>>,

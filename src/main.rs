@@ -435,8 +435,17 @@ fn write_export(
     year: i32,
     family: &config::Family,
 ) -> anyhow::Result<String> {
-    let inputs = read_inputs(gedcom, site_dir, research, family)?;
+    let mut inputs = read_inputs(gedcom, site_dir, research, family)?;
     let tree = tree::build_with(&inputs.records, family.site.nicknames);
+    // No page, chart or search entry names anyone who may be alive, the transcriptions too.
+    let records = privacy::hide_living_names(&inputs.records, &tree, year);
+    let living = privacy::living_full_names(&tree, year);
+    let living: Vec<&str> = living.iter().map(String::as_str).collect();
+    inputs.scans.map_texts(|t| privacy::redact_text(t, &living));
+    for story in inputs.stories.values_mut() {
+        *story = privacy::redact_text(story, &living);
+    }
+    let tree = tree::build_with(&records, family.site.nicknames);
     let regions = inputs.region_refs(family);
     let opts = inputs.options(year, family, &regions);
     let info = site::view::SiteInfo {
@@ -445,7 +454,7 @@ fn write_export(
         header: inputs.header.clone(),
         footer: inputs.footer.clone(),
     };
-    let data = site::export(&inputs.records, &tree, &opts, info).map_err(anyhow::Error::msg)?;
+    let data = site::export(&records, &tree, &opts, info).map_err(anyhow::Error::msg)?;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let path = out.join("site-data.json");
     std::fs::write(&path, serde_json::to_string(&data)?)
@@ -1052,6 +1061,9 @@ fn main() -> anyhow::Result<()> {
         Command::Land { table, out } => land_json(&table, &out)?,
         Command::Public { gedcom, out, year } => {
             let records = read(&gedcom)?;
+            let tree = tree::build(&records);
+            // The download names no one who may be alive either.
+            let records = privacy::hide_living_names(&records, &tree, year);
             let tree = tree::build(&records);
             let public = privacy::public_copy(&records, &tree, year);
             let (public, _) = ged7::export551::to_551(
