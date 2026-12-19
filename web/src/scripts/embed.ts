@@ -10,6 +10,20 @@ if (theme === "light" || theme === "dark") document.documentElement.dataset["the
 
 const person = params.get("person") ?? "";
 
+// The frame only ever shows the chart: every link in it, the chart's SVG wedges included (the
+// page's <base target="_blank"> covers only HTML links), opens its page in a new tab.
+document.addEventListener(
+  "click",
+  (e) => {
+    const link = e.target instanceof Element ? e.target.closest("a") : null;
+    const href = link?.getAttribute("href") ?? link?.getAttribute("xlink:href");
+    // A click the chart cancelled (the end of a drag) opens nothing.
+    if (!href || href.startsWith("#") || e.defaultPrevented) return;
+    e.preventDefault();
+    window.open(new URL(href, location.href).href, "_blank", "noopener");
+  },
+);
+
 document.addEventListener("DOMContentLoaded", () => {
   const from = document.getElementById("from");
   if (from instanceof HTMLAnchorElement && /^[A-Za-z0-9_-]{1,64}$/.test(person)) {
