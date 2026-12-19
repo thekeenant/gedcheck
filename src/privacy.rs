@@ -39,9 +39,17 @@ fn estimated_birth(person: &Person, tree: &Tree) -> Option<i32> {
         .flat_map(|p| [p.father, p.mother])
         .flatten()
         .filter_map(|p| p.born().map(|b| b.low + GENERATION));
-    let from_children = tree
-        .children_of(person)
-        .filter_map(|c| c.born().map(|b| b.low - GENERATION));
+    // A child's birth, or failing that their wedding, which puts their birth MARRIAGE_AGE years
+    // earlier: the father of an 1851 bride was not born in this century.
+    let from_children = tree.children_of(person).filter_map(|c| {
+        let born = c.born().map(|b| b.low).or_else(|| {
+            c.spouse_families
+                .iter()
+                .filter_map(|f| tree.families.get(f)?.married.map(|m| m.low - MARRIAGE_AGE))
+                .min()
+        });
+        born.map(|b| b - GENERATION)
+    });
     // A marriage puts the birth at least MARRIAGE_AGE years before it.
     let from_marriages = person
         .spouse_families
@@ -122,8 +130,26 @@ pub const LIVING_NAME: &str = "Living";
 /// may be alive, the immediate family included, since names, a maiden name above all, are the
 /// answers to security questions. Their family links stay, so the tree still joins up.
 pub fn hide_living_names(records: &[Node], tree: &Tree, this_year: i32) -> Vec<Node> {
+    // Full names of the living, longest first, to take out of quoted record text too ("Mrs.
+    // Milford Forwood" in an obituary). A name someone who has died also had stays: the text
+    // may well be about them. One-word names are too common to tell apart.
+    let living_people = || tree.people.values().filter(|p| is_living(p, tree, this_year));
+    let dead: BTreeSet<&str> = tree
+        .people
+        .values()
+        .filter(|p| !is_living(p, tree, this_year))
+        .map(|p| p.name.trim())
+        .collect();
+    let mut living_names: Vec<&str> = living_people()
+        .map(|p| p.name.trim())
+        .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
+        .collect();
+    living_names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    living_names.dedup();
+    let redact = |node: &Node| redact_names(node, &living_names);
     records
         .iter()
+        .map(redact)
         .map(|rec| {
             let living = rec.tag == "INDI"
                 && rec
@@ -157,6 +183,21 @@ pub fn hide_living_names(records: &[Node], tree: &Tree, this_year: i32) -> Vec<N
             }
         })
         .collect()
+}
+
+/// `node` with every name in `names` replaced by LIVING_NAME in its text and its children's.
+fn redact_names(node: &Node, names: &[&str]) -> Node {
+    let mut value = node.value.clone();
+    for name in names {
+        if value.contains(name) {
+            value = value.replace(name, LIVING_NAME);
+        }
+    }
+    Node {
+        value,
+        children: node.children.iter().map(|c| redact_names(c, names)).collect(),
+        ..node.clone()
+    }
 }
 
 /// The public copy: an allowlist of fields, with living people reduced to a name.
@@ -276,6 +317,29 @@ mod tests {
             let want = if living.contains(&xref) { LIVING_NAME } else { tree.people[xref].name.as_str() };
             expect_that!(person.name.as_str(), eq(want), "{xref}");
         }
+    }
+
+    #[gtest]
+    fn hide_living_names_takes_living_names_out_of_record_text() {
+        let text = "0 @I1@ INDI\n1 NAME Per /Example/\n1 BIRT\n2 DATE 1990\n\
+                    0 @I2@ INDI\n1 NAME Anna /Old/\n1 BIRT\n2 DATE 1850\n1 DEAT\n2 DATE 1920\n\
+                    0 @S1@ SOUR\n1 NOTE Survived by Mrs. Per Example and Anna Old.\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        let out = gedcom::serialize(&hide_living_names(&records, &tree, 2026));
+        expect_that!(out, contains_substring("Survived by Mrs. Living and Anna Old."));
+        expect_that!(out, not(contains_substring("Per Example")));
+    }
+
+    #[gtest]
+    fn parent_of_a_child_married_long_ago_is_not_living() {
+        let text = "0 @P@ INDI\n1 NAME Lars /Old/\n1 FAMS @F1@\n\
+                    0 @C@ INDI\n1 NAME Kari /Old/\n1 FAMC @F1@\n1 FAMS @F2@\n\
+                    0 @F1@ FAM\n1 HUSB @P@\n1 CHIL @C@\n\
+                    0 @F2@ FAM\n1 WIFE @C@\n1 MARR\n2 DATE 1851\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        expect_that!(is_living(&tree.people["@P@"], &tree, 2026), eq(false));
     }
 
     #[gtest]

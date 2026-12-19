@@ -666,12 +666,20 @@ fn check_living_names(pages: &[Page], tree: &Tree, living: &BTreeSet<&str>) -> R
         .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
         .filter(|n| *n != crate::privacy::LIVING_NAME)
         .collect();
-    for page in pages {
-        if let Some(name) = names.iter().find(|n| page.html.contains(*n)) {
-            return Err(format!("{} names a living person: {name}", page.path));
-        }
+    let found: Vec<String> = pages
+        .iter()
+        .flat_map(|page| {
+            names
+                .iter()
+                .filter(|n| page.html.contains(**n))
+                .map(move |name| format!("{} names a living person: {name}", page.path))
+        })
+        .collect();
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(found.join("\n"))
     }
-    Ok(())
 }
 
 /// What every page builder looks up: the tree indexed, and who is living, family or unlinked.
