@@ -437,6 +437,9 @@ fn write_export(
 ) -> anyhow::Result<String> {
     let inputs = read_inputs(gedcom, site_dir, research, family)?;
     let tree = tree::build_with(&inputs.records, family.site.nicknames);
+    // No page, chart or search entry names anyone who may be alive.
+    let records = privacy::hide_living_names(&inputs.records, &tree, year);
+    let tree = tree::build_with(&records, family.site.nicknames);
     let regions = inputs.region_refs(family);
     let opts = inputs.options(year, family, &regions);
     let info = site::view::SiteInfo {
@@ -445,7 +448,7 @@ fn write_export(
         header: inputs.header.clone(),
         footer: inputs.footer.clone(),
     };
-    let data = site::export(&inputs.records, &tree, &opts, info).map_err(anyhow::Error::msg)?;
+    let data = site::export(&records, &tree, &opts, info).map_err(anyhow::Error::msg)?;
     std::fs::create_dir_all(out).with_context(|| format!("creating {}", out.display()))?;
     let path = out.join("site-data.json");
     std::fs::write(&path, serde_json::to_string(&data)?)

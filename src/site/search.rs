@@ -27,7 +27,7 @@ pub fn entries(
             rows.push(SearchEntry {
                 k: SearchKind::Person,
                 n: person.name.clone(),
-                s: Some(site.living_detail(xref)),
+                s: Some(super::LIVING_DETAIL.to_owned()),
                 u: u.filter(|_| site.family.contains(xref.as_str())),
             });
             continue;

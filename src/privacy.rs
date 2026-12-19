@@ -115,6 +115,50 @@ fn filter_record(rec: &Node, tags: &[&str]) -> Node {
     }
 }
 
+/// What the site shows for a living person's name, everywhere: pages, charts, search.
+pub const LIVING_NAME: &str = "Living";
+
+/// The records with every living person's names replaced by "Living": the site names no one who
+/// may be alive, the immediate family included, since names, a maiden name above all, are the
+/// answers to security questions. Their family links stay, so the tree still joins up.
+pub fn hide_living_names(records: &[Node], tree: &Tree, this_year: i32) -> Vec<Node> {
+    records
+        .iter()
+        .map(|rec| {
+            let living = rec.tag == "INDI"
+                && rec
+                    .xref
+                    .as_deref()
+                    .and_then(|x| tree.people.get(x))
+                    .is_some_and(|p| is_living(p, tree, this_year));
+            if !living {
+                return rec.clone();
+            }
+            let mut named = false;
+            let mut children = Vec::new();
+            for c in &rec.children {
+                match c.tag.as_str() {
+                    // One name, with no parts that could spell the real one.
+                    "NAME" if !named => {
+                        named = true;
+                        children.push(Node {
+                            value: format!("{LIVING_NAME} //"),
+                            children: Vec::new(),
+                            ..c.clone()
+                        });
+                    }
+                    "NAME" | "NICK" | "_MARNM" | "ALIA" | "NOTE" => {}
+                    _ => children.push(c.clone()),
+                }
+            }
+            Node {
+                children,
+                ..rec.clone()
+            }
+        })
+        .collect()
+}
+
 /// The public copy: an allowlist of fields, with living people reduced to a name.
 pub fn public_copy(records: &[Node], tree: &Tree, this_year: i32) -> Vec<Node> {
     let living: BTreeSet<&str> = tree
@@ -213,6 +257,24 @@ mod tests {
             "Oak",
         ] {
             expect_that!(out, not(contains_substring(hidden)), "{hidden}");
+        }
+    }
+
+    #[gtest]
+    fn hide_living_names_renames_only_the_living() {
+        let records = gedcom::parse(SAMPLE).unwrap();
+        let tree = tree::build(&records);
+        let renamed = tree::build(&hide_living_names(&records, &tree, 2026));
+        let living: Vec<&String> = tree
+            .people
+            .values()
+            .filter(|p| is_living(p, &tree, 2026))
+            .map(|p| &p.xref)
+            .collect();
+        expect_that!(living.is_empty(), eq(false));
+        for (xref, person) in &renamed.people {
+            let want = if living.contains(&xref) { LIVING_NAME } else { tree.people[xref].name.as_str() };
+            expect_that!(person.name.as_str(), eq(want), "{xref}");
         }
     }
 
