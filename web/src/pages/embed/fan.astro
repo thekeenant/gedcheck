@@ -2,10 +2,10 @@
 // A person's ancestor fan chart alone, for showing inside another website:
 //   <iframe src="https://example.org/embed/fan.html?person=I12&theme=dark" allow="fullscreen">
 // `person` is the id from the person's page address; `theme` (light or dark) is optional and
-// otherwise follows the reader's device. The chart is the person page's (family.js), drawn from
-// the same privacy-filtered people.json, so it shows nothing the site does not. Its links open
-// the full pages in a new tab, and the page tells the embedding site its height
-// ({ gedcheckEmbed: "fan", height }) so the frame can fit it without a scrollbar.
+// otherwise follows the reader's device (embed.ts). The chart is the person page's (family.ts,
+// which reads `person` from the address on this page), drawn from the same privacy-filtered
+// people.json, so it shows nothing the site does not. Its links open the full pages in a new
+// tab, and embed.ts tells the embedding site the page's height so the frame can fit it.
 import { escapeHtml, rootFor, stamp } from "../../lib/page.ts";
 import { data } from "../../lib/data.ts";
 
@@ -30,34 +30,13 @@ const title = `Ancestor chart · ${data.site.title}`;
     .embed .fan-frame { max-width: none; }
     .embed .hatnote { padding-left: 0; font-size: 0.85em; }
   </style>
-  <script is:inline>
-    // Theme before the first paint; anything but light or dark follows the device.
-    const theme = new URLSearchParams(location.search).get("theme");
-    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-  </script>
+  <script is:inline src={asset("assets/embed.js")}></script>
 </head>
 <body>
 <div class="embed">
-  <div id="fan" class="fan-frame"><p class="hatnote">Loading the chart…</p></div>
+  <div id="fan" class="fan-frame" data-person-query><p class="hatnote">Loading the chart…</p></div>
   <p class="hatnote">Coloured by the weakest link on the way: <span class="label label-proven">proven</span> <span class="label label-supported">supported</span> <span class="label label-traditional">traditional</span> <span class="label label-open">open</span>. Tap an ancestor to open their page. From <a id="from" href={`${root}index.html`}><Fragment set:html={escapeHtml(data.site.title)} /></a>.</p>
 </div>
-<script is:inline>
-  // The person comes from the address; an id that is not one of the site's draws nothing.
-  const person = new URLSearchParams(location.search).get("person") ?? "";
-  const fan = document.getElementById("fan");
-  if (/^[A-Za-z0-9_-]{1,64}$/.test(person)) {
-    fan.dataset.person = person;
-    document.getElementById("from").href = "../people/" + person + ".html";
-  } else {
-    fan.textContent = "No person was given: add ?person= with the id from their page address.";
-  }
-  // Tell the embedding page how tall the chart is, whenever that changes.
-  if (window.parent !== window) {
-    new ResizeObserver(() => {
-      window.parent.postMessage({ gedcheckEmbed: "fan", person, height: document.documentElement.scrollHeight }, "*");
-    }).observe(document.body);
-  }
-</script>
 <script is:inline src={asset("assets/family.js")} data-root={root}></script>
 </body>
 </html>

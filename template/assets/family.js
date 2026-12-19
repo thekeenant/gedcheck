@@ -464,7 +464,8 @@
 	var descMount = document.getElementById("desc");
 	if (fanMount || descMount) load().then((people) => {
 		const page = (a) => people.get(a)?.pg ? root + "people/" + a + ".html" : null;
-		const fanId = fanMount?.dataset["person"];
+		const fanId = fanMount?.dataset["person"] ?? (fanMount?.hasAttribute("data-person-query") ? new URLSearchParams(location.search).get("person") ?? void 0 : void 0);
+		if (fanMount && fanMount.hasAttribute("data-person-query") && (fanId === void 0 || !people.has(fanId))) fanMount.textContent = "No one with that id is on this site. Add ?person= with the id from the person's page address.";
 		if (fanMount && fanId !== void 0 && people.has(fanId)) withTools(fanMount, "anc", GENERATIONS, 2, MAX_GENERATIONS, (holder, gens) => fanChart(people, fanId, holder, page, gens));
 		const descId = descMount?.dataset["person"];
 		if (descMount && descId !== void 0 && people.has(descId)) withTools(descMount, "desc", DESC_GENERATIONS, 1, MAX_DESC_GENERATIONS, (holder, gens) => descChart(people, descId, holder, page, gens));

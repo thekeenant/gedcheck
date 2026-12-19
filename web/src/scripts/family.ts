@@ -530,7 +530,13 @@ if (fanMount || descMount) {
     .then((people) => {
       // People with a page link to it; living people and those without a page do not link.
       const page = (a: string): string | null => (people.get(a)?.pg ? root + "people/" + a + ".html" : null);
-      const fanId = fanMount?.dataset["person"];
+      // An embed page (data-person-query) takes the person from the address: ?person=I12.
+      const fanId =
+        fanMount?.dataset["person"] ??
+        (fanMount?.hasAttribute("data-person-query") ? (new URLSearchParams(location.search).get("person") ?? undefined) : undefined);
+      if (fanMount && fanMount.hasAttribute("data-person-query") && (fanId === undefined || !people.has(fanId))) {
+        fanMount.textContent = "No one with that id is on this site. Add ?person= with the id from the person's page address.";
+      }
       if (fanMount && fanId !== undefined && people.has(fanId)) {
         withTools(fanMount, "anc", GENERATIONS, 2, MAX_GENERATIONS, (holder, gens) =>
           fanChart(people, fanId, holder, page, gens),
