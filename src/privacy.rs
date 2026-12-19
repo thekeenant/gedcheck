@@ -130,22 +130,8 @@ pub const LIVING_NAME: &str = "Living";
 /// may be alive, the immediate family included, since names, a maiden name above all, are the
 /// answers to security questions. Their family links stay, so the tree still joins up.
 pub fn hide_living_names(records: &[Node], tree: &Tree, this_year: i32) -> Vec<Node> {
-    // Full names of the living, longest first, to take out of quoted record text too ("Mrs.
-    // Milford Forwood" in an obituary). A name someone who has died also had stays: the text
-    // may well be about them. One-word names are too common to tell apart.
-    let living_people = || tree.people.values().filter(|p| is_living(p, tree, this_year));
-    let dead: BTreeSet<&str> = tree
-        .people
-        .values()
-        .filter(|p| !is_living(p, tree, this_year))
-        .map(|p| p.name.trim())
-        .collect();
-    let mut living_names: Vec<&str> = living_people()
-        .map(|p| p.name.trim())
-        .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
-        .collect();
-    living_names.sort_by_key(|n| std::cmp::Reverse(n.len()));
-    living_names.dedup();
+    let living_names = living_full_names(tree, this_year);
+    let living_names: Vec<&str> = living_names.iter().map(String::as_str).collect();
     let redact = |node: &Node| redact_names(node, &living_names);
     records
         .iter()
@@ -185,16 +171,44 @@ pub fn hide_living_names(records: &[Node], tree: &Tree, this_year: i32) -> Vec<N
         .collect()
 }
 
-/// `node` with every name in `names` replaced by LIVING_NAME in its text and its children's.
-fn redact_names(node: &Node, names: &[&str]) -> Node {
-    let mut value = node.value.clone();
+/// Full names of the living, longest first, to take out of quoted text too ("Mrs. Milford
+/// Forwood" in an obituary). A name someone who has died also had stays: the text may well be
+/// about them. One-word names are too common to tell apart.
+pub fn living_full_names(tree: &Tree, this_year: i32) -> Vec<String> {
+    let dead: BTreeSet<&str> = tree
+        .people
+        .values()
+        .filter(|p| !is_living(p, tree, this_year))
+        .map(|p| p.name.trim())
+        .collect();
+    let mut names: Vec<String> = tree
+        .people
+        .values()
+        .filter(|p| is_living(p, tree, this_year))
+        .map(|p| p.name.trim())
+        .filter(|n| n.split_whitespace().count() >= 2 && !dead.contains(n))
+        .map(str::to_owned)
+        .collect();
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    names.dedup();
+    names
+}
+
+/// `text` with every name in `names` replaced by LIVING_NAME.
+pub fn redact_text(text: &str, names: &[&str]) -> String {
+    let mut out = text.to_owned();
     for name in names {
-        if value.contains(name) {
-            value = value.replace(name, LIVING_NAME);
+        if out.contains(name) {
+            out = out.replace(name, LIVING_NAME);
         }
     }
+    out
+}
+
+/// `node` with every name in `names` replaced by LIVING_NAME in its text and its children's.
+fn redact_names(node: &Node, names: &[&str]) -> Node {
     Node {
-        value,
+        value: redact_text(&node.value, names),
         children: node.children.iter().map(|c| redact_names(c, names)).collect(),
         ..node.clone()
     }

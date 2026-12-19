@@ -435,10 +435,13 @@ fn write_export(
     year: i32,
     family: &config::Family,
 ) -> anyhow::Result<String> {
-    let inputs = read_inputs(gedcom, site_dir, research, family)?;
+    let mut inputs = read_inputs(gedcom, site_dir, research, family)?;
     let tree = tree::build_with(&inputs.records, family.site.nicknames);
-    // No page, chart or search entry names anyone who may be alive.
+    // No page, chart or search entry names anyone who may be alive, the transcriptions too.
     let records = privacy::hide_living_names(&inputs.records, &tree, year);
+    let living = privacy::living_full_names(&tree, year);
+    let living: Vec<&str> = living.iter().map(String::as_str).collect();
+    inputs.scans.map_texts(|t| privacy::redact_text(t, &living));
     let tree = tree::build_with(&records, family.site.nicknames);
     let regions = inputs.region_refs(family);
     let opts = inputs.options(year, family, &regions);
