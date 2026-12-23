@@ -650,8 +650,16 @@ pub fn check_built(
     check_links(&generated, checks.top_files)
 }
 
+/// The page before and after its shared footer; all of it, when it has none.
+fn around_footer(html: &str) -> (&str, &str) {
+    html.split_once("<footer class=\"site-footer\">")
+        .and_then(|(before, rest)| Some((before, rest.split_once("</footer>")?.1)))
+        .unwrap_or((html, ""))
+}
+
 /// No page names a living person. A name someone who has died also had is allowed: the page is
-/// about them. One-word names are too common to tell apart, so only full names are checked.
+/// about them. One-word names are too common to tell apart, so only full names are checked. The
+/// footer is the family's own partial, where whoever compiled the site may sign it.
 fn check_living_names(pages: &[Page], tree: &Tree, living: &BTreeSet<&str>) -> Result<(), String> {
     let dead: BTreeSet<&str> = tree
         .people
@@ -669,9 +677,14 @@ fn check_living_names(pages: &[Page], tree: &Tree, living: &BTreeSet<&str>) -> R
     let found: Vec<String> = pages
         .iter()
         .flat_map(|page| {
+            let (before, after) = around_footer(&page.html);
             names
                 .iter()
-                .filter(|n| !crate::privacy::name_spans(&page.html, n).is_empty())
+                .filter(move |n| {
+                    [before, after]
+                        .iter()
+                        .any(|part| !crate::privacy::name_spans(part, n).is_empty())
+                })
                 .map(move |name| format!("{} names a living person: {name}", page.path))
         })
         .collect();

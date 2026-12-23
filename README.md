@@ -64,7 +64,7 @@ Things to look at in the example:
 
 - Johan Example's page: a story with numbered references, a portrait, a native-script name and
   a nickname, the evidence label on each parent, and the record images behind his facts.
-- Kari Example, the one living person: her page has her name and family links only.
+- Kari Example, the one living person: her page calls her "Living" and has family links only.
 - Anders Example: a possible relative that no record links to the family, marked as such.
 - The Places page: places on the map, with Johan's land over a township plat of 1895.
 - `ohio.html`: a hand-written region page whose table of immigrants the build fills in.
@@ -112,12 +112,13 @@ record, write a page and find records quickly on the main archive sites.
 
 ## Privacy
 
-- **Living people.** A person with no death record counts as living unless their birth, or an
-  estimate of it from their relatives' dates, is more than 100 years ago. A living person gets
-  their name and nothing else: no dates, places, facts, records or photographs. Only the person
-  the site is built for (`root` in `family.toml`) and their parents, brothers and sisters get a
-  page, and it holds their name and family links; the root person's page also gives a birth
-  year. Other living people appear by name on their relatives' pages.
+- **Living people.** A person with no death record counts as living unless their records show
+  they were born more than 100 years ago. The latest birth year the evidence allows decides it:
+  their own birth date, a dated event in their life, a marriage, or their parents' and children's
+  dates. No page names a living person: they show as "Living", with no dates, places, facts,
+  records or photographs, and every name recorded for them is taken out of quoted text. Only the
+  person the site is built for (`root` in `family.toml`) and their parents, brothers and sisters
+  get a page, and it holds family links only.
 - **Redaction.** A record image can name living people. The `redact` column of
   `records/index.csv` lists boxes to black out, and the build blacks them out before the image
   is scaled or published.

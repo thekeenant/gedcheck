@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::checks::{MAX_FATHER_AGE, MAX_MOTHER_AGE, MIN_PARENT_AGE};
 use crate::gedcom::Node;
 use crate::places;
 use crate::tree::{Person, Tree};
@@ -26,38 +27,45 @@ const KEEP_FAM: &[&str] = &["HUSB", "WIFE", "CHIL", "MARR"];
 const KEEP_FAM_LIVING: &[&str] = &["HUSB", "WIFE", "CHIL"];
 /// The youngest age at marriage assumed when a marriage date is all there is.
 const MARRIAGE_AGE: i32 = 15;
-/// Generation length used to guess a birth year from a relative's.
-const GENERATION: i32 = 25;
 
-fn estimated_birth(person: &Person, tree: &Tree) -> Option<i32> {
+/// The latest year `person` could have been born, from their own record or, without one, from
+/// the event or relative that limits it most: a parent is at least MIN_PARENT_AGE at a child's
+/// birth, and a child is born before its mother is too old. The latest year, never the
+/// likeliest: guessing too early would publish someone who may be alive.
+fn latest_birth(person: &Person, tree: &Tree) -> Option<i32> {
     if let Some(born) = person.born() {
-        return Some(born.low);
+        return Some(born.high);
     }
-    let from_parents = tree
-        .parents_of(person)
+    let married_by = |p: &Person| {
+        p.spouse_families
+            .iter()
+            .filter_map(|f| tree.families.get(f)?.married.map(|m| m.high - MARRIAGE_AGE))
+            .min()
+    };
+    let from_parents = tree.parents_of(person).into_iter().flat_map(|p| {
+        [
+            p.father
+                .and_then(Person::born)
+                .map(|b| b.high + MAX_FATHER_AGE),
+            p.mother
+                .and_then(Person::born)
+                .map(|b| b.high + MAX_MOTHER_AGE),
+        ]
         .into_iter()
-        .flat_map(|p| [p.father, p.mother])
         .flatten()
-        .filter_map(|p| p.born().map(|b| b.low + GENERATION));
-    // A child's birth, or failing that their wedding, which puts their birth MARRIAGE_AGE years
-    // earlier: the father of an 1851 bride was not born in this century.
-    let from_children = tree.children_of(person).filter_map(|c| {
-        let born = c.born().map(|b| b.low).or_else(|| {
-            c.spouse_families
-                .iter()
-                .filter_map(|f| tree.families.get(f)?.married.map(|m| m.low - MARRIAGE_AGE))
-                .min()
-        });
-        born.map(|b| b - GENERATION)
     });
-    // A marriage puts the birth at least MARRIAGE_AGE years before it.
-    let from_marriages = person
-        .spouse_families
-        .iter()
-        .filter_map(|f| tree.families.get(f)?.married.map(|m| m.low - MARRIAGE_AGE));
+    // A child's birth, or failing that their wedding: the father of an 1851 bride was not born
+    // in this century.
+    let from_children = tree.children_of(person).filter_map(|c| {
+        c.born()
+            .map(|b| b.high)
+            .or_else(|| married_by(c))
+            .map(|b| b - MIN_PARENT_AGE)
+    });
     from_parents
         .chain(from_children)
-        .chain(from_marriages)
+        .chain(person.seen_by)
+        .chain(married_by(person))
         .min()
 }
 
@@ -66,7 +74,7 @@ pub fn is_living(person: &Person, tree: &Tree, this_year: i32) -> bool {
     if person.has_death_record {
         return false;
     }
-    estimated_birth(person, tree).is_none_or(|born| born > this_year - LIVING_WINDOW)
+    latest_birth(person, tree).is_none_or(|born| born > this_year - LIVING_WINDOW)
 }
 
 fn keep(node: &Node, tags: &[&str]) -> Vec<Node> {
@@ -462,6 +470,59 @@ mod tests {
         let tree = tree::build(&records);
         expect_that!(is_living(&tree.people["@A@"], &tree, 2026), eq(true));
         expect_that!(is_living(&tree.people["@P@"], &tree, 2026), eq(false));
+    }
+
+    #[gtest]
+    fn a_birth_date_that_could_be_recent_counts_as_living() {
+        for (date, living) in [
+            ("BEF 1950", true),
+            ("BET 1920 AND 1940", true),
+            ("ABT 1924", true),
+            ("BEF 1900", false),
+        ] {
+            let text = format!("0 @A@ INDI\n1 NAME A /X/\n1 BIRT\n2 DATE {date}\n");
+            let tree = tree::build(&gedcom::parse(&text).unwrap());
+            expect_that!(
+                is_living(&tree.people["@A@"], &tree, 2026),
+                eq(living),
+                "{date}"
+            );
+        }
+    }
+
+    #[gtest]
+    fn an_undated_relative_who_could_be_alive_counts_as_living() {
+        // A parent of a 1945 child may have been born in 1931, and a child of a mother born in
+        // 1890 as late as 1940.
+        let text = "0 @P@ INDI\n1 NAME P /X/\n1 FAMS @F@\n\
+                    0 @M@ INDI\n1 NAME M /X/\n1 BIRT\n2 DATE 1890\n1 DEAT Y\n1 FAMS @G@\n\
+                    0 @C@ INDI\n1 NAME C /X/\n1 BIRT\n2 DATE 1945\n1 FAMC @F@\n\
+                    0 @D@ INDI\n1 NAME D /X/\n1 FAMC @G@\n\
+                    0 @F@ FAM\n1 HUSB @P@\n1 CHIL @C@\n\
+                    0 @G@ FAM\n1 WIFE @M@\n1 CHIL @D@\n";
+        let tree = tree::build(&gedcom::parse(text).unwrap());
+        expect_that!(is_living(&tree.people["@P@"], &tree, 2026), eq(true));
+        expect_that!(is_living(&tree.people["@D@"], &tree, 2026), eq(true));
+    }
+
+    #[gtest]
+    fn an_old_event_dates_a_person_with_no_birth() {
+        let text = "0 @A@ INDI\n1 NAME A /X/\n1 RESI\n2 DATE 1930\n1 EMIG\n2 DATE 1882\n\
+                    0 @B@ INDI\n1 NAME B /X/\n1 RESI\n2 DATE 1938\n";
+        let tree = tree::build(&gedcom::parse(text).unwrap());
+        expect_that!(is_living(&tree.people["@A@"], &tree, 2026), eq(false));
+        expect_that!(is_living(&tree.people["@B@"], &tree, 2026), eq(true));
+    }
+
+    #[gtest]
+    fn hide_living_names_takes_out_a_second_name() {
+        let text = "0 @I1@ INDI\n1 NAME Kari Ann /Example/\n1 NAME Kari /Sample/\n2 TYPE MARRIED\n\
+                    1 BIRT\n2 DATE 1960\n\
+                    0 @S1@ SOUR\n1 NOTE Survived by a sister, Mrs. Kari Sample.\n";
+        let records = gedcom::parse(text).unwrap();
+        let tree = tree::build(&records);
+        let out = gedcom::serialize(&hide_living_names(&records, &tree, 2026));
+        expect_that!(out, contains_substring("a sister, Mrs. Living."));
     }
 
     #[gtest]
