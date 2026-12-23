@@ -849,6 +849,19 @@ fn no_page_names_a_living_person_unless_someone_dead_shared_the_name() {
         check_living_names(&[page("<p>Per Example</p>")], &tree, &living),
         ok(anything())
     );
+    let signed = "<footer class=\"site-footer\">By Ola Example.</footer>";
+    expect_that!(
+        check_living_names(&[page(signed)], &tree, &living),
+        ok(anything())
+    );
+    expect_that!(
+        check_living_names(
+            &[page(&format!("{signed}<p>Ola Example</p>"))],
+            &tree,
+            &living
+        ),
+        err(anything())
+    );
     expect_that!(
         check_living_names(&[page("<p>Living</p>")], &tree, &living),
         ok(anything())

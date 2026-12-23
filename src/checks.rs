@@ -12,9 +12,9 @@ use unicode_normalization::UnicodeNormalization;
 use crate::places;
 use crate::tree::{Person, Tree};
 
-const MIN_PARENT_AGE: i32 = 14;
-const MAX_MOTHER_AGE: i32 = 50;
-const MAX_FATHER_AGE: i32 = 80;
+pub const MIN_PARENT_AGE: i32 = 14;
+pub const MAX_MOTHER_AGE: i32 = 50;
+pub const MAX_FATHER_AGE: i32 = 80;
 const MAX_LIFESPAN: i32 = 105;
 /// A child can be born up to a year after the father's death.
 const POSTHUMOUS_YEARS: i32 = 1;

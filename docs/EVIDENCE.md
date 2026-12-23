@@ -51,7 +51,7 @@ however detailed its abstracts. In the master the label is `_CONF` on the child'
 
 ## Privacy and sharing
 - NGS *Guidelines for Sharing Information with Others*: identifying information about living
-  people is shared only with their consent. The site shows probable-living people by name only.
+  people is shared only with their consent. The site shows probable-living people as "Living".
 - DNA, if used later: BCG DNA standards and the *Genetic Genealogy Standards* (2015); written
   consent before sharing anyone's results.
 - Respect repository terms. FamilySearch images are for personal use and are not published

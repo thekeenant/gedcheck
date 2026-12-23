@@ -112,9 +112,9 @@ Every parent link in the tree carries one (EVIDENCE.md):
 
 ## 4. Privacy and conduct
 
-- **Living people** (born in the last 100 years with no death record) get a name at most: no
-  dates, places or facts. Nobody's address appears anywhere. Published records (obituaries,
-  censuses) are shown whole; the site's own text still follows the rule. The build refuses a
+- **Living people** (born in the last 100 years with no death record) show as "Living": no
+  name, dates, places or facts. Nobody's address appears anywhere. Published records (obituaries,
+  censuses) are shown whole as images, with living people's names taken out of the transcription. The build refuses a
   page that breaks it.
 - **What the family tells you in passing stays in the research notes** unless they ask for it
   on the site. Recorded corrections and confirmations get a recollection source.

@@ -24,14 +24,18 @@ pub struct Person {
     pub has_death_record: bool,
     pub parent_families: Vec<String>,
     pub spouse_families: Vec<String>,
-    /// The name with a married surname (NAME._MARNM) in place of the birth surname.
-    pub married_names: Vec<String>,
+    /// Every other name on record: later NAME lines, and the name with a married surname
+    /// (NAME._MARNM) in place of the birth surname.
+    pub other_names: Vec<String>,
+    /// The latest year of the earliest dated event in their life (LIFE_EVENTS): they were born
+    /// by then.
+    pub seen_by: Option<i32>,
 }
 
 impl Person {
-    /// The display name, then any married names.
+    /// The display name, then every other name on record.
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        std::iter::once(self.name.trim()).chain(self.married_names.iter().map(String::as_str))
+        std::iter::once(self.name.trim()).chain(self.other_names.iter().map(String::as_str))
     }
 
     pub fn born(&self) -> Option<YearRange> {
@@ -133,6 +137,30 @@ fn display_name(node: &Node, nicknames: bool) -> String {
     }
 }
 
+/// Events a person has to be born for. A census or a voyage dates someone whose birth is unknown.
+const LIFE_EVENTS: &[&str] = &[
+    "ADOP", "CENS", "CONF", "EDUC", "EMIG", "GRAD", "IMMI", "NATU", "OCCU", "RESI", "RETI",
+];
+
+fn seen_by(node: &Node) -> Option<i32> {
+    node.children
+        .iter()
+        .filter(|c| LIFE_EVENTS.contains(&c.tag.as_str()))
+        .filter_map(|c| year_range(c.text("DATE")).map(|y| y.high))
+        .min()
+}
+
+/// The names after the first NAME line, as display names, then the married names.
+fn other_names(node: &Node) -> Vec<String> {
+    node.all("NAME")
+        .skip(1)
+        .map(|n| n.value.replace('/', " "))
+        .map(|n| n.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|n| !n.is_empty())
+        .chain(married_names(node))
+        .collect()
+}
+
 /// Given names with each married surname: `Kari /Example/` with _MARNM Sample is Kari Sample.
 fn married_names(node: &Node) -> Vec<String> {
     let Some(name) = node.first("NAME") else {
@@ -191,7 +219,8 @@ pub fn build_with(records: &[Node], nicknames: bool) -> Tree {
                     has_death_record: rec.first("DEAT").is_some() || rec.first("BURI").is_some(),
                     parent_families: values(rec, "FAMC"),
                     spouse_families: values(rec, "FAMS"),
-                    married_names: married_names(rec),
+                    other_names: other_names(rec),
+                    seen_by: seen_by(rec),
                 };
                 tree.people.insert(xref, person);
             }
