@@ -202,14 +202,35 @@ pub fn living_full_names(tree: &Tree, this_year: i32) -> Vec<String> {
     names
 }
 
+/// Where the words of `phrase` appear in `text` in order, with any white space between them: a
+/// transcription keeps the record's line breaks, which can fall inside a name. A wrapped line may
+/// start with the `>` of a Markdown quotation. Spans are byte ranges.
+fn phrase_spans(text: &str, phrase: &str) -> Vec<(usize, usize)> {
+    let mut words = phrase.split_whitespace();
+    let Some(first) = words.next() else {
+        return Vec::new();
+    };
+    text.match_indices(first)
+        .filter_map(|(start, _)| {
+            let mut end = start + first.len();
+            for word in words.clone() {
+                let rest = &text[end..];
+                let next = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '>');
+                if !rest.starts_with(char::is_whitespace) || !next.starts_with(word) {
+                    return None;
+                }
+                end = text.len() - next.len() + word.len();
+            }
+            Some((start, end))
+        })
+        .collect()
+}
+
 /// Where `name` appears in `text`: as written, or the way obituaries write a married couple,
 /// with the spouse in brackets between given name and surname ("Kari (Lars) Example" for Kari
-/// Example). Spans are byte ranges, in order, not overlapping.
+/// Example). Line breaks count as spaces. Spans are byte ranges, in order, not overlapping.
 pub fn name_spans(text: &str, name: &str) -> Vec<(usize, usize)> {
-    let mut spans: Vec<(usize, usize)> = text
-        .match_indices(name)
-        .map(|(i, m)| (i, i + m.len()))
-        .collect();
+    let mut spans = phrase_spans(text, name);
     let words: Vec<&str> = name.split_whitespace().collect();
     if let (Some(first), Some(last)) = (words.first(), words.last()) {
         let given = words[..words.len() - 1].join(" ");
@@ -226,8 +247,12 @@ pub fn name_spans(text: &str, name: &str) -> Vec<(usize, usize)> {
                 .is_none_or(|c| !c.is_alphanumeric())
         };
         for lead in [given.as_str(), first] {
-            for (i, _) in text.match_indices(&format!("{lead} (")) {
-                let open = i + lead.len() + 1;
+            for (i, end) in phrase_spans(text, lead) {
+                let gap = text[end..].len() - text[end..].trim_start().len();
+                let open = end + gap;
+                if gap == 0 || !text[open..].starts_with('(') {
+                    continue;
+                }
                 let Some(close) = text[open + 1..].find(')').map(|c| open + 1 + c) else {
                     continue;
                 };
@@ -439,6 +464,22 @@ mod tests {
         expect_that!(
             redact_text("Kari (Lars) Examples", &names),
             eq("Kari (Lars) Examples")
+        );
+    }
+
+    #[gtest]
+    fn redact_text_catches_a_name_broken_over_two_lines() {
+        let names = ["Kari Ann Example"];
+        for text in [
+            "Mrs. Kari\nAnn Example, Westby",
+            "Mrs. Kari Ann\n> Example, Westby",
+            "Mrs. Kari Ann\n(Lars)\nExample, Westby",
+        ] {
+            expect_that!(redact_text(text, &names), eq("Mrs. Living, Westby"));
+        }
+        expect_that!(
+            redact_text("Kari AnnExample", &names),
+            eq("Kari AnnExample")
         );
     }
 
