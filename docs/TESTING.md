@@ -5,7 +5,7 @@
 | Unit | parsing, date ranges, places, each check, the report, the privacy rule, `family.toml`, the exported site data | `cargo test` |
 | Lint and format | style, unwraps, risky casts | `cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings` |
 | Types and scripts | the Astro pages and browser scripts against the generated types; stale script bundles | `npm run check` in `web/` |
-| Example site build | the whole pipeline: export, Astro, finish, check-site | `cargo xtask site example <out> --year 2026` (CI runs it) |
+| Example site build | the whole pipeline: export, Astro, finish, check-site | `cargo xtask site example <out> --year 2026`, and the same for `demo` (CI runs both) |
 | Site build on a family | a change that alters any page | `cargo xtask site <family> <out> --year N` before and after, `diff -r` the two |
 
 Fixtures are small GEDCOM snippets inline in each module's tests, with invented people and

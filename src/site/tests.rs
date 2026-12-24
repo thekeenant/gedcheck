@@ -322,6 +322,27 @@ fn a_source_page_gives_our_reading_of_the_record() {
 }
 
 #[gtest]
+fn a_source_cited_only_for_the_root_gets_a_page_once_they_have_died() {
+    let died = TREE.replacen(
+        "0 @I1@ INDI\n",
+        "0 @I1@ INDI\n1 DEAT\n2 DATE 2020\n2 SOUR @SR9@\n",
+        1,
+    );
+    let text = died.replace(
+        "0 TRLR",
+        "0 @SR9@ SOUR\n1 TITL Death certificate, 2020\n1 _KIND original\n0 TRLR",
+    );
+    let data = export_of(&text, &BTreeMap::new()).unwrap();
+    expect_that!(
+        data.sources
+            .iter()
+            .map(|s| s.id.as_str())
+            .collect::<Vec<_>>(),
+        contains(eq(&"SR9"))
+    );
+}
+
+#[gtest]
 fn a_person_not_linked_to_the_family_is_marked_wherever_named() {
     let text = TREE.replace(
         "0 @F1@ FAM",

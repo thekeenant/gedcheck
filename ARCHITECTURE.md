@@ -38,7 +38,8 @@ records/ (images, transcriptions)  ---------------------------------------+   | 
 | `web/src/scripts/` | the browser scripts (map, family chart, fan chart, relationship finder, search), bundled into `template/assets/` by `npm run build:assets` |
 | `template/` | the stylesheet, the built scripts and starting partials for a new family |
 | `xtask/` | repository commands: `site`, `gen-types`, `main-ci` |
-| `example/` | an invented family repository, used by the quick start and by CI |
+| `example/` | a small invented family repository to copy, also built by CI |
+| `demo/` | a larger invented family, shown in the README's pictures and built by CI |
 
 ## Invariants
 

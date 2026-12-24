@@ -45,3 +45,5 @@ jobs:
 
       - name: Build the example family's site
         run: cargo xtask site example "$RUNNER_TEMP/example-site" --year 2026
+      - name: Build the demo family's site
+        run: cargo xtask site demo "$RUNNER_TEMP/demo-site" --year 2026

@@ -1,0 +1,7 @@
+# An invented family, large enough to show the charts. The ship pictures are real; see records/index.csv.
+
+[site]
+title = "Morikawa Family History"
+url = "https://demo.example/"
+root = "@I1@"
+compiled_tree_credits = []
