@@ -1,0 +1,115 @@
+{
+  "eras": [
+    {
+      "from": 1868,
+      "to": 1912,
+      "title": "Meiji Japan",
+      "note": "The emperor was restored to power in 1868, and Japan modernised quickly.",
+      "places": [
+        "Japan"
+      ],
+      "sources": [
+        "Wikipedia, \"Meiji era\", https://en.wikipedia.org/wiki/Meiji_era"
+      ],
+      "short": "Meiji"
+    },
+    {
+      "from": 1876,
+      "to": 1893,
+      "title": "Sugar and the late kingdom",
+      "note": "A treaty let Hawaiian sugar into the United States free of duty, and the plantations grew.",
+      "places": [
+        "Hawaii"
+      ],
+      "sources": [
+        "Wikipedia, \"Reciprocity Treaty of 1875\", https://en.wikipedia.org/wiki/Reciprocity_Treaty_of_1875"
+      ],
+      "short": "Sugar"
+    },
+    {
+      "from": 1929,
+      "to": 1939,
+      "title": "Great Depression",
+      "note": "A worldwide slump with high unemployment and poverty.",
+      "places": [
+        "Hawaii"
+      ],
+      "sources": [
+        "Wikipedia, \"Great Depression\", https://en.wikipedia.org/wiki/Great_Depression"
+      ],
+      "short": "Depression"
+    },
+    {
+      "from": 1941,
+      "to": 1945,
+      "title": "Second World War",
+      "note": "The attack on Pearl Harbor in December 1941 brought the United States into the war.",
+      "places": [
+        "Hawaii"
+      ],
+      "sources": [
+        "U.S. National Park Service, Pearl Harbor National Memorial, https://www.nps.gov/perl/index.htm"
+      ],
+      "short": "WWII"
+    }
+  ],
+  "events": [
+    {
+      "from": 1893,
+      "to": 1893,
+      "title": "Overthrow of the kingdom",
+      "note": "Queen Liliuokalani was overthrown on 17 January 1893.",
+      "places": [
+        "Hawaii"
+      ],
+      "sources": [
+        "U.S. National Archives, \"Joint Resolution for Annexing the Hawaiian Islands\", https://www.archives.gov/milestone-documents/joint-resolution-for-annexing-the-hawaiian-islands"
+      ]
+    },
+    {
+      "from": 1959,
+      "to": 1959,
+      "title": "Statehood",
+      "note": "Hawaii became the fiftieth state on 21 August 1959.",
+      "places": [
+        "Hawaii"
+      ],
+      "sources": [
+        "U.S. National Archives, \"Hawaii Statehood, August 21, 1959\", https://www.archives.gov/legislative/features/hawaii"
+      ]
+    }
+  ],
+  "ships": [
+    {
+      "source": "@SR74@",
+      "ship": "SS Pacific Crane",
+      "evidence": "An invented ship for the demo family."
+    },
+    {
+      "source": "@SR75@",
+      "ship": "barque Jade Lantern",
+      "evidence": "An invented ship for the demo family."
+    },
+    {
+      "source": "@SR76@",
+      "ship": "SS Estrela do Mar",
+      "evidence": "An invented ship for the demo family."
+    },
+    {
+      "source": "@SR76@",
+      "ship": "SS Estrela do Mar",
+      "evidence": "An invented ship for the demo family."
+    },
+    {
+      "source": "@SR77@",
+      "ship": "barque Nordstjernen",
+      "evidence": "An invented ship for the demo family."
+    }
+  ],
+  "posters": [
+    {
+      "level": "people",
+      "widthCm": 60
+    }
+  ]
+}
