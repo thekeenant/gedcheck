@@ -85,7 +85,7 @@ pub fn with_pages<'a>(site: &Site<'a>) -> std::collections::BTreeSet<&'a str> {
 
 fn citations<'a>(site: &Site<'a>) -> BTreeMap<&'a str, Vec<Citation<'a>>> {
     let mut out = BTreeMap::new();
-    let shown = |x: &str| x != site.root && !site.living.contains(x);
+    let shown = |x: &str| !site.living.contains(x);
     for (xref, rec) in &site.records {
         let people: Vec<&str> = if rec.tag == "INDI" {
             vec![*xref]
